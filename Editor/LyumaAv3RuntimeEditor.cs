@@ -242,7 +242,9 @@ namespace Lyuma.Av3Emulator.Editor
 			}
 			EditorGUILayout.Space();
 
+			bool resetBefore = ResetAvatar.boolValue;
 			DrawFoldout("Reset and Refresh", ref resetAndRefreshFoldout, DrawResetAndRefreshGUI);
+			bool resetChanged = resetBefore != ResetAvatar.boolValue;
 			DrawFoldout("Animator to Debug", ref animatorToDebugFoldout, DrawAnimatorToDebugGUI);
 			DrawFoldout("OSC", ref OSCFoldout, DrawOSCGUI);
 			DrawFoldout("Network Clones and Sync", ref networkClonesAndSyncFoldout, DrawNetworkClonesAndSyncGUI);
@@ -255,6 +257,20 @@ namespace Lyuma.Av3Emulator.Editor
 			//EditorGUILayout.PropertyField(emulator);
 
 			serializedObject.ApplyModifiedProperties();
+			if (resetChanged)
+				ApplyInspectorAvatarReset(serializedObject);
+		}
+
+		private static void ApplyInspectorAvatarReset(SerializedObject inspected)
+		{
+			if (!Application.isPlaying)
+				return;
+
+			foreach (var inspectedTarget in inspected.targetObjects)
+			{
+				if (inspectedTarget is LyumaAv3Runtime runtime)
+					runtime.OnInspectorAvatarResetChanged();
+			}
 		}
 
 		private void DrawBuiltInInputsGUI()
