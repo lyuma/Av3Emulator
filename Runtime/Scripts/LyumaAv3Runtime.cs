@@ -115,7 +115,7 @@ namespace Lyuma.Av3Emulator.Runtime
 		[Tooltip("Selects the playable layer to be visible with parameters in the Animator. If you view any other playable in the Animator window, parameters will say 0 and will not update.")]
 		public VRCAvatarDescriptor.AnimLayerType DebugDuplicateAnimator;
 		private char PrevAnimatorToDebug;
-		[Tooltip("Selects the playable layer to be visible in Unity's Animator window. Does not reset avatar. Unless this is set to Base, will cause 'Invalid Layer Index' logspam; layers will show wrong weight and parameters will all be 0.")]
+		[Tooltip("Shows the authored controller for this playable layer in Unity's Animator window.")]
 		public VRCAvatarDescriptor.AnimLayerType ViewAnimatorOnlyNoParams;
 		private char PrevAnimatorToViewLiteParamsShow0;
 		[HideInInspector] public string SourceObjectPath;
@@ -2860,16 +2860,10 @@ namespace Lyuma.Av3Emulator.Runtime
 				isResettingSel = true;
 				return;
 			}
-			if (PrevAnimatorToViewLiteParamsShow0 == (char)127) {
-				updateSelectionDelegate(this, 1);
-				// ViewAnimatorOnlyNoParams = (VRCAvatarDescriptor.AnimLayerType)(int)126;
-				PrevAnimatorToViewLiteParamsShow0 = (char)(int)ViewAnimatorOnlyNoParams;
-			}
 			if ((char)(int)ViewAnimatorOnlyNoParams != PrevAnimatorToViewLiteParamsShow0) {
-				PrevAnimatorToViewLiteParamsShow0 = (char)127;
-				RuntimeAnimatorController rac = null;
-				allControllers.TryGetValue(ViewAnimatorOnlyNoParams, out rac);
-				updateAnimatorWindowDelegate(rac);
+				PrevAnimatorToViewLiteParamsShow0 = (char)(int)ViewAnimatorOnlyNoParams;
+				if (allControllers.TryGetValue(ViewAnimatorOnlyNoParams, out var controller) && controller != null)
+					updateAnimatorWindowDelegate?.Invoke(controller);
 			}
 			if (RefreshExpressionParams) {
 				RefreshExpressionParams = false;

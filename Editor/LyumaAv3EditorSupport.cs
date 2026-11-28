@@ -117,18 +117,31 @@ namespace Lyuma.Av3Emulator.Editor
 					LyumaAv3Runtime.updateSelectionDelegate(LyumaAv3Emulator.emulatorInstance, 1);
 					return;
 				}
-				if (LyumaAv3Emulator.emulatorInstance.SelectAssetOnChangeAnimatorToDebug)
+				if (LyumaAv3Emulator.emulatorInstance != null && LyumaAv3Emulator.emulatorInstance.SelectAssetOnChangeAnimatorToDebug)
 				{
 					LyumaAv3Runtime.updateSelectionDelegate(rac, 0);
 					return;
 				}
 
 				var type = System.Type.GetType("UnityEditor.Graphs.AnimatorControllerTool, UnityEditor.Graphs");
-				var prop = type?.GetProperty("animatorController");
-				if (type != null && prop != null && Resources.FindObjectsOfTypeAll(type)?.Length > 0)
+				if (type == null || Resources.FindObjectsOfTypeAll(type).Length == 0)
+					return;
+
+				var controller = rac is AnimatorOverrideController overrides ? overrides.runtimeAnimatorController : rac;
+				var controllerProperty = type.GetProperty("animatorController");
+				var previewAnimator = type.GetField("m_PreviewAnimator", BindingFlags.Instance | BindingFlags.NonPublic);
+				if (controllerProperty?.CanWrite != true || previewAnimator?.FieldType != typeof(Animator) ||
+					!controllerProperty.PropertyType.IsInstanceOfType(controller))
 				{
-					prop.SetValue(EditorWindow.GetWindow(type, false, "Animator", false), rac);
+					LyumaAv3Runtime.updateSelectionDelegate(rac, 0);
+					return;
 				}
+
+				var window = EditorWindow.GetWindow(type, false, "Animator", false);
+				// Detach before assignment so Unity redraws with the authored layer layout.
+				previewAnimator.SetValue(window, null);
+				controllerProperty.SetValue(window, controller);
+				window.Repaint();
 			};
 
 			LyumaAv3Runtime.updateSceneLayersDelegate = (layers) => {
