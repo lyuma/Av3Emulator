@@ -726,6 +726,11 @@ namespace Lyuma.Av3Emulator.Runtime
 		public bool Jump;
 		public float JumpPower = 5;
 		public float RunSpeed = 0.0f;
+		private Vector2 desktopOscAxes;
+		private bool desktopOscForward, desktopOscBackward, desktopOscLeft, desktopOscRight, desktopOscRun;
+		private bool desktopOscOwnsVelocity;
+		private LyumaAv3Osc desktopOscSource;
+		private int desktopOscPort;
 		private bool WasJump;
 		private Vector3 JumpingHeight;
 		private Vector3 JumpingVelocity;
@@ -2737,6 +2742,8 @@ namespace Lyuma.Av3Emulator.Runtime
 		private Vector3 lastMousePosition;
 
 		void Update() {
+			if (ResetAvatar && AvatarSyncSource == this)
+				ClearDesktopOscMovement();
 			if (!(IsMirrorClone || IsShadowClone) && frameIndex == 1) {
 				playableGraph.Play();
 				if (updateSelectionDelegate != null && AvatarSyncSource == this && emulator != null && emulator.SelectAvatarOnStartup) {
@@ -3006,6 +3013,9 @@ namespace Lyuma.Av3Emulator.Runtime
 					// updateSelectionDelegate(osc.gameObject);
 				}
 			}
+
+			if (AvatarSyncSource == this)
+				UpdateDesktopOscMovement(Time.deltaTime);
 
 			if (CreateNonLocalClone) {
 				CreateNonLocalClone = false;
@@ -3772,10 +3782,95 @@ namespace Lyuma.Av3Emulator.Runtime
 				}
 			}
 		}
-		public void processOSCInputMessage(string ParamName, object arg0) {
+		private bool UseDesktopOscMovement => emulator && emulator.ApplyDesktopOscMovement &&
+			AvatarSyncSource == this && IsLocal && !VRMode;
+
+		private static float NormalizeDesktopOscAxis(float value) {
+			if (float.IsNaN(value) || float.IsInfinity(value))
+				return 0f;
+			return Mathf.Sign(value) * Mathf.Clamp01((Mathf.Abs(value) - 0.1f) / 0.9f);
+		}
+
+		private void ClearDesktopOscMovement() {
+			desktopOscAxes = Vector2.zero;
+			desktopOscForward = desktopOscBackward = desktopOscLeft = desktopOscRight = desktopOscRun = false;
+			desktopOscSource = null;
+			if (desktopOscOwnsVelocity)
+				Velocity = new Vector3(0f, Velocity.y, 0f);
+			desktopOscOwnsVelocity = false;
+		}
+
+		private void UpdateDesktopOscMovement(float deltaTime) {
+			if (!UseDesktopOscMovement || !Grounded || Seated || InStation || LocomotionIsDisabled ||
+				(!ReferenceEquals(desktopOscSource, null) && (!desktopOscSource ||
+					desktopOscSource.udpPort != desktopOscPort || !desktopOscSource.ReceivesDesktopInput(avadesc)))) {
+				ClearDesktopOscMovement();
+				return;
+			}
+			if (!desktopOscOwnsVelocity)
+				return;
+
+			Vector2 buttons = new Vector2(
+				(desktopOscRight ? 1 : 0) - (desktopOscLeft ? 1 : 0),
+				(desktopOscForward ? 1 : 0) - (desktopOscBackward ? 1 : 0));
+			Vector2 axes = desktopOscAxes + buttons;
+			Vector2 direction = Vector2.ClampMagnitude(new Vector2(
+				Mathf.Clamp(axes.x, -1f, 1f), Mathf.Clamp(axes.y, -1f, 1f)), 1f);
+			float forwardSpeed = animator.isHuman && !desktopOscRun ? 2f : 4f;
+			Velocity = new Vector3(direction.x * 2f, Velocity.y, direction.y * forwardSpeed);
+			if (direction == Vector2.zero) {
+				desktopOscOwnsVelocity = false;
+				return;
+			}
+
+			Transform root = avadesc.transform;
+			Quaternion heading = Quaternion.Euler(0f, root.eulerAngles.y, 0f);
+			Vector3 displacement = heading * (new Vector3(Velocity.x, 0f, Velocity.z) * deltaTime);
+			root.position += displacement;
+
+			// New non-local clones start at the travelled position.
+			if (OriginalSourceClone != null && OriginalSourceClone != this)
+				OriginalSourceClone.avadesc.transform.position += displacement;
+			foreach (GameObject clone in NonLocalClones) {
+				if (clone != null)
+					clone.transform.position += displacement;
+			}
+		}
+
+		public void processOSCInputMessage(string ParamName, object arg0)
+			=> ProcessOSCInputMessage(ParamName, arg0, null);
+
+		private void ProcessOSCInputMessage(string ParamName, object arg0, LyumaAv3Osc source) {
 			float argFloat = getObjectFloat(arg0);
-			int argInt = getObjectInt(arg0);
 			bool argBool = isObjectTrue(arg0);
+			if (UseDesktopOscMovement) {
+				switch (ParamName) {
+				case "Vertical":
+				case "Horizontal":
+				case "MoveForward":
+				case "MoveBackward":
+				case "MoveLeft":
+				case "MoveRight":
+				case "Run":
+					if (!ReferenceEquals(desktopOscSource, source) || (source != null && source.udpPort != desktopOscPort))
+						ClearDesktopOscMovement();
+					desktopOscSource = source;
+					desktopOscPort = source != null ? source.udpPort : 0;
+					desktopOscOwnsVelocity = true;
+					switch (ParamName) {
+					case "Vertical": desktopOscAxes.y = NormalizeDesktopOscAxis(argFloat); break;
+					case "Horizontal": desktopOscAxes.x = NormalizeDesktopOscAxis(argFloat); break;
+					case "MoveForward": desktopOscForward = argBool; break;
+					case "MoveBackward": desktopOscBackward = argBool; break;
+					case "MoveLeft": desktopOscLeft = argBool; break;
+					case "MoveRight": desktopOscRight = argBool; break;
+					case "Run": desktopOscRun = argBool; break;
+					}
+					return;
+				}
+			} else {
+				ClearDesktopOscMovement();
+			}
 			switch (ParamName) {
 			case "Vertical":
 				Velocity.z = (3.0f + RunSpeed) * argFloat;
@@ -3865,7 +3960,10 @@ namespace Lyuma.Av3Emulator.Runtime
 			}
 		}
 		
-		public void HandleOSCMessages(List<A3ESimpleOSC.OSCMessage> messages) {
+		public void HandleOSCMessages(List<A3ESimpleOSC.OSCMessage> messages)
+			=> HandleOSCMessages(messages, null);
+
+		internal void HandleOSCMessages(List<A3ESimpleOSC.OSCMessage> messages, LyumaAv3Osc source) {
 			var innerProperties = new Dictionary<string, A3EOSCConfiguration.InnerJson>();
 			foreach (var ij in OSCConfigurationFile.OSCJsonConfig.parameters) {
 				if (ij.input.address != null && ij.input.address.Length > 0) {
@@ -3884,7 +3982,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				string ParamName = "";
 				if (msgPath.StartsWith("/input/")) {
 					ParamName = msgPath.Split(new char[]{'/'}, 3)[2];
-					processOSCInputMessage(ParamName, arguments[0]);
+					ProcessOSCInputMessage(ParamName, arguments[0], source);
 				} else {
 					if (OSCConfigurationFile.SendRecvAllParamsNotInJSON) {
 						if (msgPath.StartsWith("/avatar/parameters/")) {
