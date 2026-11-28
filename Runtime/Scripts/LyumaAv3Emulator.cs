@@ -248,6 +248,9 @@ namespace Lyuma.Av3Emulator.Runtime
 			ScanForAvatarsFromSet(avatars);
 		}
 
+		private readonly HashSet<LyumaAv3Runtime> playerRaycastSources = new HashSet<LyumaAv3Runtime>();
+		internal bool PlayerRaycastPreviewRequired => playerRaycastSources.Count > 0;
+
 		private void ScanForAvatarsFromSet(HashSet<VRCAvatarDescriptor> avatars) {
 			scannedAvatars2.UnionWith(avatars);
 			foreach (var avadesc in avatars)
@@ -335,6 +338,11 @@ namespace Lyuma.Av3Emulator.Runtime
 						runtime.SetupCloneCaches();
 					}
 					runtime.DisableMirrorAndShadowClones = DisableShadowClone && DisableMirrorClone;
+					if (AvatarRaycastPlayerBody.IsRequired(avadesc)) {
+						if (!PlayerRaycastPreviewRequired && !AvatarRaycastPlayerBody.HasPlayerLayers)
+							Debug.LogWarning("Player raycast preview requires the Player and PlayerLocal layers in Project Settings > Tags and Layers.", this);
+						playerRaycastSources.Add(runtime);
+					}
 
 				} catch (System.Exception e) {
 					Debug.LogException(e);
@@ -349,6 +357,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				Destroy(runtime);
 			}
 			runtimes.Clear();
+			playerRaycastSources.Clear();
 			LyumaAv3Runtime.updateSceneLayersDelegate(~0);
 			if (usedLegacyAwake) {
 				SceneManager.sceneLoaded -= LegacyOnSceneLoaded;
@@ -372,6 +381,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				ScanForAvatarsFromSet(scannedAvatars2);
 				enabledAvatars.Clear();
 			}
+			playerRaycastSources.RemoveWhere(runtime => !runtime);
 			foreach (var runtime in forceActiveRuntimes) {
 				runtime.gameObject.SetActive(true);
 			}
