@@ -31,6 +31,9 @@ namespace Lyuma.Av3Emulator.Editor
 	public class LyumaAv3MenuEditor : UnityEditor.Editor
 	{
 		private VRCExpressionsMenu _currentMenu;
+		private int _pressedButtonId;
+		private VRCExpressionsMenu.Control _pressedButton;
+		private LyumaAv3Menu _pressedButtonMenu;
 
 		static class Styles
 		{
@@ -75,6 +78,10 @@ namespace Lyuma.Av3Emulator.Editor
 			{
 				menu = menu.ControllingMenu;
 			}
+			if (_pressedButtonId != 0 && (_pressedButtonMenu != menu || !menu.Runtime || !menu.RootMenu || !menu.IsMenuOpen
+				|| Event.current.rawType == EventType.MouseUp && Event.current.button == 0
+				|| Event.current.type == EventType.Repaint && GUIUtility.hotControl != _pressedButtonId))
+				ReleasePressedButton();
 			if (menu.Runtime == null) return;
 			if (menu.RootMenu == null)
 			{
@@ -133,7 +140,7 @@ namespace Lyuma.Av3Emulator.Editor
 					switch (control.type)
 					{
 						case VRCExpressionsMenu.Control.ControlType.Button:
-							FromToggle(control, "Button");
+							FromButton(control, menu);
 							break;
 						case VRCExpressionsMenu.Control.ControlType.Toggle:
 							FromToggle(control, "Toggle");
@@ -176,6 +183,46 @@ namespace Lyuma.Av3Emulator.Editor
 			}
 
 			return lastMenu.ExpressionsMenu.name + " (" + lastMenu.MandatedParam.name + " = " + lastMenu.MandatedParam.value + ")";
+		}
+
+		protected virtual void OnDisable() => ReleasePressedButton();
+
+		private void ReleasePressedButton()
+		{
+			if (_pressedButtonId == 0)
+				return;
+
+			if (GUIUtility.hotControl == _pressedButtonId)
+				GUIUtility.hotControl = 0;
+			var menu = _pressedButtonMenu;
+			_pressedButtonId = 0;
+			_pressedButton = null;
+			_pressedButtonMenu = null;
+			if (menu)
+				menu.UserButtonUp();
+		}
+
+		private void FromButton(VRCExpressionsMenu.Control control, LyumaAv3Menu menu)
+		{
+			var parameterName = control.parameter?.name;
+			bool mouseDown = Event.current.type == EventType.MouseDown && Event.current.button == 0;
+			int previous = GUIUtility.hotControl;
+
+			EditorGUILayout.BeginHorizontal();
+			EditorGUI.BeginDisabledGroup(menu.HasActiveControl());
+			GreenBackground(_pressedButton == control, () => ParameterizedButton(control, parameterName, control.value));
+			EditorGUI.EndDisabledGroup();
+			LabelType("Button");
+			EditorGUILayout.EndHorizontal();
+
+			// GUI.Button takes hot control on MouseDown, before reporting a click on MouseUp.
+			int current = GUIUtility.hotControl;
+			if (mouseDown && previous == 0 && current != 0) {
+				_pressedButtonId = current;
+				_pressedButton = control;
+				_pressedButtonMenu = menu;
+				menu.UserButtonDown(parameterName, control.value);
+			}
 		}
 
 		private void FromToggle(VRCExpressionsMenu.Control control, string labelType)

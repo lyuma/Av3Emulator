@@ -62,6 +62,7 @@ namespace Lyuma.Av3Emulator.Runtime
 		public bool IsMenuOpen { get; set; }
 		private int? _activeControlIndex = null;
 		private string _activeControlParameterName;
+		private string _heldButtonParameterName;
 
 		private void Awake()
 		{
@@ -74,13 +75,34 @@ namespace Lyuma.Av3Emulator.Runtime
 
 		public void ToggleMenu()
 		{
-			if (IsMenuOpen && _activeControlIndex != null)
+			if (IsMenuOpen)
 			{
+				UserButtonUp();
 				UserControlExit();
 			}
 
 			IsMenuOpen = !IsMenuOpen;
 		}
+
+		public void UserButtonDown(string paramName, float value)
+		{
+			if (!IsMenuOpen || HasActiveControl() || !Runtime || string.IsNullOrEmpty(paramName) || _heldButtonParameterName == paramName)
+				return;
+
+			UserButtonUp();
+			_heldButtonParameterName = paramName;
+			DoSetRuntimeX(paramName, value, roundInteger: true);
+		}
+
+		public void UserButtonUp()
+		{
+			var parameterName = _heldButtonParameterName;
+			_heldButtonParameterName = null;
+			if (Runtime && parameterName != null)
+				DoSetRuntimeX(parameterName, 0f);
+		}
+
+		private void OnDisable() => UserButtonUp();
 
 		public void UserToggle(string paramName, float wantedValue) {
 			var intx = Runtime.Ints.Find(param => param.name == paramName);
@@ -157,11 +179,11 @@ namespace Lyuma.Av3Emulator.Runtime
 			_activeControlParameterName = null;
 		}
 
-		private void DoSetRuntimeX(string paramName, float newValue)
+		private void DoSetRuntimeX(string paramName, float newValue, bool roundInteger = false)
 		{
 			var intParam = Runtime.Ints.Find(param => param.name == paramName);
 			if (intParam != null) {
-				intParam.value = (int)newValue;
+				intParam.value = roundInteger ? Mathf.RoundToInt(newValue) : (int)newValue;
 			}
 			var floatParam = Runtime.Floats.Find(param => param.name == paramName);
 			if (floatParam != null) {
