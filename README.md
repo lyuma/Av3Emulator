@@ -36,11 +36,7 @@ This is an emulator for Avatars 3.0 reimplemented in the unity editor on top the
 Go to the **Tools** menu, and select **Avatar 3.0 Emulator**.
 This will add an object to your scene: you can always remove it if you don't want it to run. Use this object to set default VR mode, tracking type or Animator to Debug settings. Let me know if other settings would be useful here.
 
-Enable **Preview Desktop Movement** on the emulator to move a grounded avatar in Play Mode. Select your avatar and focus the Game view to move with WASD or a gamepad's left stick. Hold Shift while using WASD to run. OSC movement axes and buttons use the same preview.
-
-With Unity's legacy Input Manager, the left stick uses the project's **Horizontal** and **Vertical** axes. Projects with the Input System enabled read the left stick directly.
-
-To test the locomotion Animator in place, use the controls on the avatar's Lyuma Av3 Runtime component.
+Enable **Preview Desktop Movement** on the emulator to move a grounded avatar in Play Mode. Select your avatar and focus the Game view to move with WASD or a gamepad's left stick. Hold Shift while using WASD to run. OSC movement is supported, too.
 
 It also supports live interacting with the animator controller. To use this, first click your avatar (even if it was already selected), and then open up **Windows** -> **Animation** -> **Animator** ; and pick the controller using "**Animator To Debug**" dropdown. You can also change parameters from inside the controller, for example moving the red dot in the 2D Blend Tree for Standing. Crouch/Prone by changing the Upright slider; or test Sitting or AFK.
 
