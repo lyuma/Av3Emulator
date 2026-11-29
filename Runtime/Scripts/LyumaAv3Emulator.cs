@@ -62,7 +62,7 @@ namespace Lyuma.Av3Emulator.Runtime
 		public LyumaAv3Runtime.TrackingTypeIndex DefaultTrackingType = LyumaAv3Runtime.TrackingTypeIndex.HeadHands;
 		[UnityEngine.Serialization.FormerlySerializedAs("ApplyDesktopOscMovement")]
 		[Tooltip("Move the grounded desktop avatar with WASD, the left stick, or OSC. Focus the Game view to use a keyboard or gamepad.")]
-		public bool PreviewDesktopMovement;
+		public bool PreviewDesktopMovement = true;
 		[Header("Emulation")]
 		public VRCAvatarDescriptor.AnimLayerType DefaultAnimatorToDebug = VRCAvatarDescriptor.AnimLayerType.Base; 
 		public bool SelectAssetOnChangeAnimatorToDebug = false;
