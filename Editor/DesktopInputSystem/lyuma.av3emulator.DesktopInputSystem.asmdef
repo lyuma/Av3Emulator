@@ -1,0 +1,21 @@
+{
+  "name": "lyuma.av3emulator.DesktopInputSystem",
+  "references": [
+    "lyuma.av3emulator",
+    "Unity.InputSystem"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "defineConstraints": [
+    "AV3_INPUT_SYSTEM",
+    "ENABLE_INPUT_SYSTEM"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.inputsystem",
+      "expression": "1.0.0",
+      "define": "AV3_INPUT_SYSTEM"
+    }
+  ]
+}
