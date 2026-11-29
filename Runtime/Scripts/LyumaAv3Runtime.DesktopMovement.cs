@@ -151,6 +151,9 @@ namespace Lyuma.Av3Emulator.Runtime
 			Velocity = new Vector3(direction.x * 2f, Velocity.y, direction.y * (run ? 4f : 2f));
 			desktopMovementOwnsVelocity = true;
 
+			if (!emulator.MoveAvatarRoot)
+				return;
+
 			Transform root = avadesc.transform;
 			Quaternion heading = Quaternion.Euler(0f, root.eulerAngles.y, 0f);
 			Vector3 displacement = heading * (new Vector3(Velocity.x, 0f, Velocity.z) * deltaTime);
