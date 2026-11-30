@@ -1890,7 +1890,7 @@ namespace Lyuma.Av3Emulator.Runtime
 						}
 				}
 
-				foreach (Renderer renderer in gameObject.GetComponentsInChildren<Renderer>(true)) {
+				foreach (Renderer renderer in avadesc.gameObject.GetComponentsInChildren<Renderer>(true)) {
 					renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; // ShadowCastingMode.TwoSided isn't accounted for and does not work locally
 				}
 			}
