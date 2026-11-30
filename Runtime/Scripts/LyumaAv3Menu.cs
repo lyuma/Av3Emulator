@@ -74,11 +74,6 @@ namespace Lyuma.Av3Emulator.Runtime
 
 		public void ToggleMenu()
 		{
-			if (IsMenuOpen && _activeControlIndex != null)
-			{
-				UserControlExit();
-			}
-
 			IsMenuOpen = !IsMenuOpen;
 		}
 
@@ -220,7 +215,7 @@ namespace Lyuma.Av3Emulator.Runtime
 			return _activeControlIndex == controlIndex;
 		}
 		public bool IsControlIKSynced(string ParamName) {
-			if (_activeControlIndex == null || !_activeControlIndex.HasValue) {
+			if (!IsMenuOpen || !_activeControlIndex.HasValue) {
 				return false;
 			}
 			int idx = _activeControlIndex.Value;
