@@ -111,7 +111,7 @@ namespace Lyuma.Av3Emulator.Runtime
 		public void UserSubMenu(VRCExpressionsMenu subMenu, string paramName, float wantedValue)
 		{
 			MenuStack.Add(new MenuConditional(subMenu, new LyumaAv3Runtime.FloatParam {name = paramName, value = wantedValue, exportedValue = wantedValue}));
-			DoSetRuntimeX(paramName, wantedValue);
+			DoSetRuntimeX(paramName, wantedValue, roundInteger: true);
 		}
 
 		public void UserBack()
@@ -127,6 +127,28 @@ namespace Lyuma.Av3Emulator.Runtime
 				DoSetRuntimeX(last.MandatedParam.name, 0.0f);
 			}
 			MenuStack.RemoveAt(lastIndex);
+		}
+
+		private void LateUpdate()
+		{
+			if (!Runtime)
+				return;
+
+			for (int index = 0; index < MenuStack.Count; index++)
+			{
+				var hold = MenuStack[index].MandatedParam;
+				if (hold == null)
+					continue;
+
+				var parameter = Runtime.Ints.Find(value => value.name == hold.name);
+				if (parameter == null || parameter.value == hold.value)
+					continue;
+
+				UserControlExit();
+				while (MenuStack.Count > index)
+					UserBack();
+				return;
+			}
 		}
 
 		public void UserControlEnter(int controlIndex)
@@ -157,11 +179,11 @@ namespace Lyuma.Av3Emulator.Runtime
 			_activeControlParameterName = null;
 		}
 
-		private void DoSetRuntimeX(string paramName, float newValue)
+		private void DoSetRuntimeX(string paramName, float newValue, bool roundInteger = false)
 		{
 			var intParam = Runtime.Ints.Find(param => param.name == paramName);
 			if (intParam != null) {
-				intParam.value = (int)newValue;
+				intParam.value = roundInteger ? Mathf.RoundToInt(newValue) : (int)newValue;
 			}
 			var floatParam = Runtime.Floats.Find(param => param.name == paramName);
 			if (floatParam != null) {
