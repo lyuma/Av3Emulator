@@ -1873,8 +1873,20 @@ namespace Lyuma.Av3Emulator.Runtime
 						}
 						else if (component.GetType() == typeof(SkinnedMeshRenderer) || component.GetType() == typeof(MeshRenderer))
 						{
-							Renderer renderer = component as Renderer;
-							renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly; // ShadowCastingMode.TwoSided isn't accounted for and does not work locally
+							var renderer = (Renderer)component;
+							if (renderer.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off)
+							{
+								renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+							}
+							else if (renderer is SkinnedMeshRenderer && renderer.GetComponent<Cloth>() != null)
+							{
+								// Cloth requires its SkinnedMeshRenderer.
+								renderer.forceRenderingOff = true;
+							}
+							else
+							{
+								DestroyImmediate(renderer);
+							}
 						}
 				}
 
