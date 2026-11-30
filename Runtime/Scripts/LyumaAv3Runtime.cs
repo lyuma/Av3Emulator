@@ -977,7 +977,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				newValue = Bools[idx].value ? 1.0f : 0.0f;
 			}
 			if (convertRange) {
-				if (dstMax != dstMin) {
+				if (dstMax != dstMin && !Mathf.Approximately(srcMax - srcMin, 0.0f)) {
 					newValue = Mathf.Lerp(dstMin, dstMax, Mathf.Clamp01(Mathf.InverseLerp(srcMin, srcMax, newValue)));
 				} else {
 					newValue = dstMin;
