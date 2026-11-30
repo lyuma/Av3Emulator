@@ -38,7 +38,7 @@ namespace Lyuma.Av3Emulator.Runtime
 	// [RequireComponent(typeof(Animator))]
 	[DefaultExecutionOrder(-10)]
 	[HelpURL("https://github.com/lyuma/Av3Emulator")]
-	public class LyumaAv3Runtime : MonoBehaviour
+	public partial class LyumaAv3Runtime : MonoBehaviour
 	{
 		static public Dictionary<VRCAvatarDescriptor.AnimLayerType, RuntimeAnimatorController> animLayerToDefaultController = new Dictionary<VRCAvatarDescriptor.AnimLayerType, RuntimeAnimatorController>();
 		public delegate void UpdateSelectionFunc(UnityEngine.Object obj, int mode);
@@ -605,6 +605,12 @@ namespace Lyuma.Av3Emulator.Runtime
 			new BuiltinParameterDefinition("Viseme", VRCExpressionParameters.ValueType.Int, 
 				runtime => runtime.VisemeInt, 
 				(runtime, value) => runtime.VisemeInt = (int)value),
+#if AV3_NATIVE_FACE_TRACKING
+			new BuiltinParameterDefinition("UserEyeTracking", VRCExpressionParameters.ValueType.Bool,
+				runtime => runtime.UserEyeTracking, (runtime, value) => { }),
+			new BuiltinParameterDefinition("UserFaceTracking", VRCExpressionParameters.ValueType.Bool,
+				runtime => runtime.UserFaceTracking, (runtime, value) => { }),
+#endif
 			new BuiltinParameterDefinition("Voice", VRCExpressionParameters.ValueType.Float, 
 				runtime => runtime.Voice,
 				(runtime, value) => runtime.Voice = (float)value),
@@ -987,6 +993,9 @@ namespace Lyuma.Av3Emulator.Runtime
 		}
 
 		static LyumaAv3Runtime() {
+#if AV3_NATIVE_FACE_TRACKING
+			VRC.SDKBase.VRC_AnimatorFaceTrackingBlendshapesSet.OnApplySettings += ApplyFaceBlendSetState;
+#endif
 			VRCAvatarParameterDriver.OnApplySettings += (behaviour, animator) =>
 				{
 					LyumaAv3Runtime runtime;
@@ -1896,6 +1905,10 @@ namespace Lyuma.Av3Emulator.Runtime
 			ResetAvatar = false;
 			PrevAnimatorToDebug = (char)(int)DebugDuplicateAnimator;
 			ViewAnimatorOnlyNoParams = DebugDuplicateAnimator;
+#if AV3_NATIVE_FACE_TRACKING
+			RestoreFaceTrackingPreview();
+			facePreview = null;
+#endif
 
 			if (avadesc == null)
 			{
@@ -2482,6 +2495,9 @@ namespace Lyuma.Av3Emulator.Runtime
 				NormalUpdate();
 			}
 			UpdateVisemeBlendShapes();
+#if AV3_NATIVE_FACE_TRACKING
+			ApplyFaceTrackingPreview();
+#endif
 			if(animator != null && this == AvatarSyncSource && !IsMirrorClone && !IsShadowClone) {
 				if (MirrorClone != null) {
 					MirrorClone.SetActive(true);
@@ -2553,6 +2569,9 @@ namespace Lyuma.Av3Emulator.Runtime
 				
 				foreach (var (baseR, shadowR, mirrorR) in skinnedRendererCache)
 				{
+#if AV3_NATIVE_FACE_TRACKING
+					CopyFaceTrackingPreview(baseR, shadowR, mirrorR);
+#endif
 					Material[] baseMaterials = baseR.sharedMaterials;
 					if (shadowR != null)
 					{
@@ -2747,6 +2766,9 @@ namespace Lyuma.Av3Emulator.Runtime
 				playableGraph.Play();
 			}
 			frameIndex += 1;
+#if AV3_NATIVE_FACE_TRACKING
+			RestoreFaceTrackingPreview();
+#endif
 			if (broadcastStartNextFrame) {
 				Debug.Log("BROADCASTING START!");
 				broadcastStartNextFrame = false;
@@ -3331,6 +3353,9 @@ namespace Lyuma.Av3Emulator.Runtime
 				}
 			}
 
+#if AV3_NATIVE_FACE_TRACKING
+			ApplyFaceForwarding();
+#endif
 			int whichcontroller;
 			whichcontroller = 0;
 			foreach (AnimatorControllerPlayable playable in playables)
@@ -3668,6 +3693,9 @@ namespace Lyuma.Av3Emulator.Runtime
 				path="/avatar/change",
 				time = new Vector2Int(-1,-1),
 			});
+#if AV3_NATIVE_FACE_TRACKING
+			AddFaceTrackingOscStatus(messages);
+#endif
 			foreach (var prop in DataToShoveIntoOSCAnyway) {
 				messages.Add(new A3ESimpleOSC.OSCMessage {
 					arguments = new object[1] {prop.Value},
@@ -3702,6 +3730,10 @@ namespace Lyuma.Av3Emulator.Runtime
 				foreach (var prop in OSCConfigurationFile.OSCJsonConfig.parameters) {
 					if (prop.name != null && prop.name.Length > 0 && prop.output.address != null && prop.output.address.Length > 0) {
 						string addr = prop.output.address;
+#if AV3_NATIVE_FACE_TRACKING
+						if (IsFaceTrackingStatusAddress(addr))
+							continue;
+#endif
 						float outputf = 0.0f;
 						string typ = "?";
 						if (BoolToIndex.TryGetValue(prop.name, out var bidx)) {
@@ -3877,6 +3909,15 @@ namespace Lyuma.Av3Emulator.Runtime
 				object[] arguments = msg.arguments;
 				if (AvatarSyncSource != this || !IsLocal || IsMirrorClone || IsShadowClone) {
 					return;
+				}
+#if AV3_NATIVE_FACE_TRACKING
+				if (msgPath == "/tracking/face/v1") {
+					ReadFaceTrackingOscPreview(arguments);
+					continue;
+				}
+#endif
+				if (arguments == null || arguments.Length == 0) {
+					continue;
 				}
 				float argFloat = getObjectFloat(arguments[0]);
 				int argInt = getObjectInt(arguments[0]);

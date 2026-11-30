@@ -1,10 +1,14 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Lyuma.Av3Emulator.Runtime;
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
 using VRC.SDK3.Avatars.Components;
+#if AV3_NATIVE_FACE_TRACKING
+using UnityEditor.IMGUI.Controls;
+using FaceKey = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor.FaceTrackingKey;
+#endif
 
 namespace Lyuma.Av3Emulator.Editor
 {
@@ -260,10 +264,88 @@ namespace Lyuma.Av3Emulator.Editor
 		private void DrawBuiltInInputsGUI()
 		{
 			DrawFoldout("Viseme", ref visemeFoldout, DrawVisemeGUI);
+#if AV3_NATIVE_FACE_TRACKING
+			DrawFoldout("Face Tracking", ref faceTrackingFoldout, DrawFaceTrackingGUI);
+#endif
 			DrawFoldout("Hand Gesture", ref handGestureFoldout, DrawHandGestureGUI);
 			DrawFoldout("Locomotion", ref locomotionFoldout, DrawLocomotionGUI);
 			DrawFoldout("Tracking Setup and Other", ref trackingSetupAndOtherFoldout, DrawTrackingSetupAndOtherGUI);
 		}
+
+#if AV3_NATIVE_FACE_TRACKING
+		private bool faceTrackingFoldout;
+		private string faceTrackingFilter = "";
+		private Vector2 faceTrackingScroll;
+		private SearchField faceTrackingSearch;
+		private readonly float[] faceTrackingValues = new float[(int)FaceKey.Max];
+		private static GUIContent[] faceTrackingLabels;
+
+		public override bool RequiresConstantRepaint() =>
+			builtInInputsFoldout && faceTrackingFoldout && target is LyumaAv3Runtime runtime && runtime.CanPreviewNativeFaceTracking;
+
+		private static GUIContent[] CreateFaceTrackingLabels()
+		{
+			var labels = new GUIContent[(int)FaceKey.Max];
+			for (int index = 0; index < labels.Length; index++)
+			{
+				string name = ((FaceKey)index).ToString();
+				labels[index] = new GUIContent(ObjectNames.NicifyVariableName(name), name);
+			}
+			return labels;
+		}
+
+		private void DrawFaceTrackingGUI()
+		{
+			if (serializedObject.isEditingMultipleObjects || !(serializedObject.targetObject is LyumaAv3Runtime runtime))
+				return;
+
+			if (!runtime.CanPreviewNativeFaceTracking)
+			{
+				EditorGUILayout.LabelField("Available on the local avatar with Face Tracking and Use All Tracking Keys enabled.",
+					EditorStyles.wordWrappedMiniLabel);
+				return;
+			}
+
+			bool liveOsc = runtime.ReadFaceTrackingPreviewValues(faceTrackingValues);
+			var labels = faceTrackingLabels ??= CreateFaceTrackingLabels();
+			using (new EditorGUILayout.HorizontalScope())
+			{
+				EditorGUI.BeginChangeCheck();
+				faceTrackingFilter = (faceTrackingSearch ??= new SearchField()).OnGUI(faceTrackingFilter);
+				if (EditorGUI.EndChangeCheck())
+					faceTrackingScroll = Vector2.zero;
+				GUILayout.Label(liveOsc ? "OSC" : "", EditorStyles.miniLabel, GUILayout.Width(26));
+				using (new EditorGUI.DisabledScope(!runtime.PreviewFaceTracking))
+					if (GUILayout.Button("Reset", GUILayout.ExpandWidth(false)))
+					{
+						runtime.ResetFaceTrackingPreviewInputs();
+						if (!liveOsc)
+							Array.Clear(faceTrackingValues, 0, faceTrackingValues.Length);
+					}
+			}
+
+			using (var scroll = new EditorGUILayout.ScrollViewScope(faceTrackingScroll, GUILayout.MaxHeight(220)))
+			using (new EditorGUI.DisabledScope(liveOsc))
+			{
+				faceTrackingScroll = scroll.scrollPosition;
+				for (int index = 0; index < labels.Length; index++)
+				{
+					var label = labels[index];
+					if (label.text.IndexOf(faceTrackingFilter, StringComparison.OrdinalIgnoreCase) < 0 &&
+						label.tooltip.IndexOf(faceTrackingFilter, StringComparison.OrdinalIgnoreCase) < 0)
+						continue;
+
+					EditorGUI.BeginChangeCheck();
+					float value = faceTrackingValues[index];
+					if (liveOsc)
+						value = Mathf.Round(value * 1000f) / 1000f;
+					value = EditorGUILayout.Slider(label, value, 0f, 1f);
+					if (EditorGUI.EndChangeCheck())
+						runtime.SetFaceTrackingPreviewInput((FaceKey)index, value);
+				}
+			}
+		}
+#endif
 
 		private void DrawUserInputsGUI()
 		{
