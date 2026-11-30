@@ -85,9 +85,7 @@ namespace Lyuma.Av3Emulator.Runtime
 		public void UserToggle(string paramName, float wantedValue) {
 			var intx = Runtime.Ints.Find(param => param.name == paramName);
 			if (intx != null) {
-				var currentValue = intx.value;
-				var newValue = (int)wantedValue == currentValue ? 0 : wantedValue;
-				DoSetRuntimeX(paramName, newValue);
+				intx.value = intx.value == wantedValue ? 0 : Mathf.RoundToInt(wantedValue);
 			}
 			var floatx = Runtime.Floats.Find(param => param.name == paramName);
 			if (floatx != null) {
@@ -178,7 +176,7 @@ namespace Lyuma.Av3Emulator.Runtime
 		{
 			var intParam = Runtime.Ints.Find(param => param.name == paramName);
 			if (intParam != null) {
-				return intParam.value == (int)value;
+				return intParam.value == value;
 			}
 
 			var floatParam = Runtime.Floats.Find(param => param.name == paramName);
