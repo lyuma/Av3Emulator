@@ -2513,7 +2513,7 @@ namespace Lyuma.Av3Emulator.Runtime
 								allXTransforms[i].localRotation = allTransforms[i].localRotation;
 							}
 							if(allTransforms[i] == head && EnableHeadScaling) {
-								allXTransforms[i].localScale = new Vector3(1.0f, 1.0f, 1.0f);
+								allXTransforms[i].localScale = defaultHeadScale;
 							} else {
 								if (allTransforms[i].localScale == allTransforms[i].localScale) {
 									// self-comparison to prevent copying NaN. See issue #215
