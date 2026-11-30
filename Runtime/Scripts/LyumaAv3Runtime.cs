@@ -141,6 +141,8 @@ namespace Lyuma.Av3Emulator.Runtime
 		[HideInInspector] public LyumaAv3Runtime MirrorCloneRuntime;
 		[HideInInspector] public GameObject ShadowClone;
 		[HideInInspector] public LyumaAv3Runtime ShadowCloneRuntime;
+		private readonly Dictionary<Renderer, UnityEngine.Rendering.ShadowCastingMode> localShadowCastingModes =
+			new Dictionary<Renderer, UnityEngine.Rendering.ShadowCastingMode>();
 		[HideInInspector] public List<GameObject> NonLocalClones = new List<GameObject>();
 		[HideInInspector] public List<LyumaAv3Runtime> NonLocalCloneRuntimes = new List<LyumaAv3Runtime>();
 		[Tooltip("To view both copies at once")] public bool DebugOffsetMirrorClone = false;
@@ -1521,16 +1523,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				}
 				animator.runtimeAnimatorController = origAnimatorController;
 			}
-			if (MirrorClone != null) {
-				GameObject.Destroy(MirrorClone);
-				MirrorClone = null;
-				MirrorCloneRuntime = null;
-			}
-			if (ShadowClone != null) {
-				GameObject.Destroy(ShadowClone);
-				ShadowClone = null;
-				ShadowCloneRuntime = null;
-			}
+			DestroyDisplayClones();
 			if (OriginalSourceClone != null) {
 				GameObject.Destroy(OriginalSourceClone.avadesc.gameObject);
 				OriginalSourceClone = null;
@@ -1836,6 +1829,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				MirrorClone.SetActive(true);
 				MirrorCloneRuntime = GetRuntimeForAnimator(MirrorClone.GetComponent<Animator>());
 				allMirrorTransforms = MirrorClone.GetComponentsInChildren<Transform>(true);
+				rendererCache = null;
 				foreach (Transform t in allMirrorTransforms)
 				{
 					foreach (Component component in t.GetComponents<Component>().Reverse())
@@ -1864,6 +1858,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				ShadowClone.SetActive(true);
 				ShadowCloneRuntime = GetRuntimeForAnimator(ShadowClone.GetComponent<Animator>());
 				allShadowTransforms = ShadowClone.GetComponentsInChildren<Transform>(true);
+				rendererCache = null;
 				foreach (Transform t in allShadowTransforms)
 				{
 					foreach(Component component in t.GetComponents<Component>().Reverse())
@@ -1891,7 +1886,11 @@ namespace Lyuma.Av3Emulator.Runtime
 				}
 
 				foreach (Renderer renderer in avadesc.gameObject.GetComponentsInChildren<Renderer>(true)) {
-					renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; // ShadowCastingMode.TwoSided isn't accounted for and does not work locally
+					var mode = renderer.shadowCastingMode;
+					if (mode != UnityEngine.Rendering.ShadowCastingMode.Off && !localShadowCastingModes.ContainsKey(renderer)) {
+						localShadowCastingModes.Add(renderer, mode);
+					}
+					renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 				}
 			}
 		}
@@ -2407,7 +2406,7 @@ namespace Lyuma.Av3Emulator.Runtime
 		private int frameIndex = 0;
 		public void SetupCloneCaches()
 		{
-			if (rendererCache != null)
+			if (rendererCache != null || (MirrorClone == null && ShadowClone == null))
 			{
 				return;
 			}
@@ -2467,6 +2466,26 @@ namespace Lyuma.Av3Emulator.Runtime
 			skinnedRendererCache = skinnedRenderers.ToArray();
 		}
 		
+		private void DestroyDisplayClones() {
+			GameObject.Destroy(MirrorClone);
+			GameObject.Destroy(ShadowClone);
+			MirrorClone = null;
+			ShadowClone = null;
+			MirrorCloneRuntime = null;
+			ShadowCloneRuntime = null;
+			allMirrorTransforms = null;
+			allShadowTransforms = null;
+			rendererCache = null;
+			skinnedRendererCache = null;
+
+			foreach (var entry in localShadowCastingModes) {
+				if (entry.Key != null) {
+					entry.Key.shadowCastingMode = entry.Value;
+				}
+			}
+			localShadowCastingModes.Clear();
+		}
+
 		private bool isResetting;
 		private bool isResettingHold;
 		private bool isResettingSel;
@@ -2499,6 +2518,9 @@ namespace Lyuma.Av3Emulator.Runtime
 			}
 			UpdateVisemeBlendShapes();
 			if(animator != null && this == AvatarSyncSource && !IsMirrorClone && !IsShadowClone) {
+				if (MirrorClone == null && ShadowClone == null) {
+					return;
+				}
 				if (MirrorClone != null) {
 					MirrorClone.SetActive(true);
 					MirrorClone.transform.localRotation = avadesc.transform.localRotation;
@@ -2511,7 +2533,7 @@ namespace Lyuma.Av3Emulator.Runtime
 					ShadowClone.transform.localScale = avadesc.transform.localScale;
 					ShadowClone.transform.position = avadesc.transform.position;
 				}
-				if (rendererCache == null || rendererCache.Length == 0) {
+				if (rendererCache == null) {
 					SetupCloneCaches();
 				}
 				foreach (Transform[] allXTransforms in new Transform[][]{allMirrorTransforms, allShadowTransforms}) {
@@ -2990,14 +3012,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				}
 			}
 			if (DisableMirrorAndShadowClones && (MirrorClone != null || ShadowClone != null)) {
-				allMirrorTransforms = null;
-				allShadowTransforms = null;
-				GameObject.Destroy(MirrorClone);
-				MirrorClone = null;
-				MirrorCloneRuntime = null;
-				GameObject.Destroy(ShadowClone);
-				ShadowClone = null;
-				ShadowCloneRuntime = null;
+				DestroyDisplayClones();
 			}
 			if (!DisableMirrorAndShadowClones && !IsMirrorClone && !IsShadowClone && MirrorClone == null && ShadowClone == null && AvatarSyncSource == this) {
 				CreateMirrorClone();
