@@ -2421,7 +2421,11 @@ namespace Lyuma.Av3Emulator.Runtime
 			List<(SkinnedMeshRenderer, SkinnedMeshRenderer, SkinnedMeshRenderer)> skinnedRenderers = new List<(SkinnedMeshRenderer, SkinnedMeshRenderer, SkinnedMeshRenderer)>();
 			for (int i = 0; i < allTransforms.Length; i++)
 			{
-				MeshRenderer baseRenderer = allTransforms[i].GetComponent<MeshRenderer>();
+				var source = allTransforms[i];
+				if (source == null) {
+					continue;
+				}
+				MeshRenderer baseRenderer = source.GetComponent<MeshRenderer>();
 				if (baseRenderer != null)
 				{
 					MeshRenderer mirrorRenderer = null;
@@ -2440,7 +2444,7 @@ namespace Lyuma.Av3Emulator.Runtime
 					}
 				}
 				
-				SkinnedMeshRenderer skinnedBaseRenderer = allTransforms[i].GetComponent<SkinnedMeshRenderer>();
+				SkinnedMeshRenderer skinnedBaseRenderer = source.GetComponent<SkinnedMeshRenderer>();
 				if (skinnedBaseRenderer != null)
 				{
 					SkinnedMeshRenderer skinnedMirrorRenderer = null;
@@ -2516,6 +2520,12 @@ namespace Lyuma.Av3Emulator.Runtime
 							if (allXTransforms[i] == null || allTransforms[i] == avadesc.transform) {
 								continue;
 							}
+							if (allTransforms[i] == null) {
+								if (allXTransforms[i].gameObject.activeSelf) {
+									allXTransforms[i].gameObject.SetActive(false);
+								}
+								continue;
+							}
 							if (allTransforms[i].localPosition == allTransforms[i].localPosition) {
 								// self-comparison to prevent copying NaN. See issue #215
 								allXTransforms[i].localPosition = allTransforms[i].localPosition;
@@ -2542,6 +2552,11 @@ namespace Lyuma.Av3Emulator.Runtime
 				
 				foreach (var (baseR, shadowR, mirrorR) in rendererCache)
 				{
+					if (baseR == null) {
+						if (shadowR != null) shadowR.enabled = false;
+						if (mirrorR != null) mirrorR.enabled = false;
+						continue;
+					}
 					Material[] baseMaterials = baseR.sharedMaterials;
 					if (shadowR != null)
 					{
@@ -2565,6 +2580,11 @@ namespace Lyuma.Av3Emulator.Runtime
 				
 				foreach (var (baseR, shadowR, mirrorR) in skinnedRendererCache)
 				{
+					if (baseR == null) {
+						if (shadowR != null) shadowR.enabled = false;
+						if (mirrorR != null) mirrorR.enabled = false;
+						continue;
+					}
 					Material[] baseMaterials = baseR.sharedMaterials;
 					if (shadowR != null)
 					{
