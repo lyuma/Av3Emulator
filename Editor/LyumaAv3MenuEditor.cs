@@ -209,9 +209,7 @@ namespace Lyuma.Av3Emulator.Editor
 			int previous = GUIUtility.hotControl;
 
 			EditorGUILayout.BeginHorizontal();
-			EditorGUI.BeginDisabledGroup(menu.HasActiveControl());
 			GreenBackground(_pressedButton == control, () => ParameterizedButton(control, parameterName, control.value));
-			EditorGUI.EndDisabledGroup();
 			LabelType("Button");
 			EditorGUILayout.EndHorizontal();
 
@@ -221,6 +219,7 @@ namespace Lyuma.Av3Emulator.Editor
 				_pressedButtonId = current;
 				_pressedButton = control;
 				_pressedButtonMenu = menu;
+				menu.UserControlExit();
 				menu.UserButtonDown(parameterName, control.value);
 			}
 		}
