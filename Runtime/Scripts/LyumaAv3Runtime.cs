@@ -1750,7 +1750,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				desiredLayer = 18;
 			}
 			if (IsShadowClone) {
-				desiredLayer = 9; // the Shadowclone is always on playerLocal and never on UI Menu
+				desiredLayer = 10; // PlayerLocal
 			}
 			if (avadesc.gameObject.layer != 12 || desiredLayer == 18) {
 				avadesc.gameObject.layer = desiredLayer;
