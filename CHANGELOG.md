@@ -1,4 +1,18 @@
-### New features in v 3.5.0:
+### New features in v 3.5.1:
+
+3.5.1:
+
+- Match VRChat Int Random with Prevent Repeats (Thanks, Hackebein)
+- Shadow clone bugfixes, fix !RuntimeOnChildObject and add null check. (Thanks, Hackebein)
+- Refresh GestureManager parameters every frame
+- Remove incorrect index%2 check for `VRC_AnimatorPlayAudio` when using DebugDuplicateAnimator
+- Validate axes of radial, two and four axis controls
+- Preserve authored legacy eyelid weights at startup (Thanks, Hackebein)
+- Don't warn about unhandled animators when av3emu isn't supposed to be handling them anyways (#234) (Thanks, SenkyDragon)
+- Put automatically-created senders in an EditorOnly so that the vrcsdk doesn't count them (#274) (Thanks, SenkyDragon)
+- default network sync to 0.1s to match vrc's typical fast rate (#233) (Thanks, SenkyDragon)
+- don't run param drivers if the current is Mathf.Approximately the driven value (Thanks, SenkyDragon)
+- Add DontSaveInBuild to added contact senders to avoid vrcsdk count (Thanks, SenkyDragon)
 
 3.5.0:
 
