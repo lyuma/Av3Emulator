@@ -1730,22 +1730,35 @@ namespace Lyuma.Av3Emulator.Runtime
 			foreach (var smr in avadesc.gameObject.GetComponentsInChildren<SkinnedMeshRenderer>(true)) {
 				smr.updateWhenOffscreen = (AvatarSyncSource == this || IsMirrorClone || IsShadowClone);
 			}
-			int desiredLayer = 9;
+			if (shouldClone || IsShadowClone)
+			{
+				var forceShadowMode = IsShadowClone ? UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly : UnityEngine.Rendering.ShadowCastingMode.Off;
+				var hideIfShadowMode = IsShadowClone ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+				foreach (Renderer renderer in avadesc.gameObject.GetComponentsInChildren<Renderer>(true)) {
+					if (renderer.shadowCastingMode == hideIfShadowMode)
+					{
+						renderer.forceRenderingOff = true; // TODO: Needs testing
+					}
+					renderer.shadowCastingMode = forceShadowMode; // ShadowCastingMode.TwoSided isn't accounted for and does not work locally
+				}
+			}
+
+			int desiredLayer = 9; // Player
 			if (AvatarSyncSource == this) {
-				desiredLayer = 10;
+				desiredLayer = 10; // PlayerLocal
 			}
 			if (IsMirrorClone) {
-				desiredLayer = 18;
+				desiredLayer = 18; // MirrorReflection
 			}
 			if (IsShadowClone) {
-				desiredLayer = 9; // the Shadowclone is always on playerLocal and never on UI Menu
+				desiredLayer = 10; // the Shadowclone is always on playerLocal and never on UI Menu
 			}
-			if (avadesc.gameObject.layer != 12 || desiredLayer == 18) {
+			if (avadesc.gameObject.layer != 12 || desiredLayer == 18 || IsShadowClone) {
 				avadesc.gameObject.layer = desiredLayer;
 			}
 			allTransforms = avadesc.gameObject.GetComponentsInChildren<Transform>(true);
 			foreach (Transform t in allTransforms) {
-				if (t.gameObject.layer != 12 || desiredLayer == 18) {
+				if (t.gameObject.layer != 12 || desiredLayer == 18 || IsShadowClone) {
 					t.gameObject.layer = desiredLayer;
 				}
 			}
@@ -1787,7 +1800,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				contactPlayerId = globalContactPlayerId++;
 			}
 
-			if (this.emulator.EnablePlayerContactPermissions)
+			if (this.emulator != null && this.emulator.EnablePlayerContactPermissions)
 			{
 				ContactBase[] contacts = avadesc.gameObject.GetComponentsInChildren<ContactBase>(true).ToArray();
 				if (!IsLocal)
@@ -1859,15 +1872,6 @@ namespace Lyuma.Av3Emulator.Runtime
 						{
 							DestroyImmediate(component);
 						}
-						else if (component.GetType() == typeof(SkinnedMeshRenderer) || component.GetType() == typeof(MeshRenderer))
-						{
-							Renderer renderer = component as Renderer;
-							renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly; // ShadowCastingMode.TwoSided isn't accounted for and does not work locally
-						}
-				}
-
-				foreach (Renderer renderer in gameObject.GetComponentsInChildren<Renderer>(true)) {
-					renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; // ShadowCastingMode.TwoSided isn't accounted for and does not work locally
 				}
 			}
 		}
@@ -2347,11 +2351,14 @@ namespace Lyuma.Av3Emulator.Runtime
 		}
 
 		void CreateAv3MenuComponent() {
-			if (avadesc.gameObject.GetComponent<LyumaAv3EmulatorAvatarSelect>() == null) {
-				LyumaAv3EmulatorAvatarSelect sel = avadesc.gameObject.AddComponent<LyumaAv3EmulatorAvatarSelect>();
-				sel.doubleClickToOpen = this;
-				if (addRuntimeDelegate != null) {
-					addRuntimeDelegate(sel);
+			if (avadesc.gameObject != gameObject)
+			{
+				if (avadesc.gameObject.GetComponent<LyumaAv3EmulatorAvatarSelect>() == null) {
+					LyumaAv3EmulatorAvatarSelect sel = avadesc.gameObject.AddComponent<LyumaAv3EmulatorAvatarSelect>();
+					sel.doubleClickToOpen = this;
+					if (addRuntimeDelegate != null) {
+						addRuntimeDelegate(sel);
+					}
 				}
 			}
 			foreach (var comp in avadesc.gameObject.GetComponents<GestureManagerAv3Menu>()) {
@@ -2375,9 +2382,12 @@ namespace Lyuma.Av3Emulator.Runtime
 				mainMenu.Runtime = this;
 				mainMenu.RootMenu = avadesc.expressionsMenu;
 
-				LyumaAv3Menu mainMenu2 = avadesc.gameObject.AddComponent<GestureManagerAv3Menu>();
-				mainMenu2.ControllingMenu = mainMenu;
-				mainMenu2.Runtime = this;
+				if (avadesc.gameObject != gameObject)
+				{
+					LyumaAv3Menu mainMenu2 = avadesc.gameObject.AddComponent<GestureManagerAv3Menu>();
+					mainMenu2.ControllingMenu = mainMenu;
+					mainMenu2.Runtime = this;
+				}
 			}
 		}
 
@@ -2510,7 +2520,7 @@ namespace Lyuma.Av3Emulator.Runtime
 								allXTransforms[i].localRotation = allTransforms[i].localRotation;
 							}
 							if(allTransforms[i] == head && EnableHeadScaling) {
-								allXTransforms[i].localScale = new Vector3(1.0f, 1.0f, 1.0f);
+								allXTransforms[i].localScale = defaultHeadScale; // TODO: Needs testing
 							} else {
 								if (allTransforms[i].localScale == allTransforms[i].localScale) {
 									// self-comparison to prevent copying NaN. See issue #215
@@ -2965,6 +2975,8 @@ namespace Lyuma.Av3Emulator.Runtime
 				GameObject.Destroy(ShadowClone);
 				ShadowClone = null;
 				ShadowCloneRuntime = null;
+				skinnedRendererCache = null;
+				rendererCache = null;
 			}
 			if (!DisableMirrorAndShadowClones && !IsMirrorClone && !IsShadowClone && MirrorClone == null && ShadowClone == null && AvatarSyncSource == this) {
 				CreateMirrorClone();
