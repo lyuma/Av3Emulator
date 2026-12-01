@@ -888,7 +888,6 @@ namespace Lyuma.Av3Emulator.Runtime
 		private static void ResetStatics()
 		{
 			animatorToTopLevelRuntime.Clear();
-			animLayerToDefaultController.Clear();
 			issuedWarningAnimators.Clear();
 		}
 
@@ -2058,7 +2057,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				RuntimeAnimatorController ac = null;
 				AvatarMask mask = null;
 				if (vrcAnimLayer.isDefault) {
-					ac = animLayerToDefaultController[vrcAnimLayer.type];
+					ac = animLayerToDefaultController.GetValueOrDefault(vrcAnimLayer.type);
 				} else
 				{
 					ac = vrcAnimLayer.animatorController;
