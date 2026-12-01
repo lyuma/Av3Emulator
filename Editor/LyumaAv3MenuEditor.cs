@@ -185,6 +185,9 @@ namespace Lyuma.Av3Emulator.Editor
 
 			var parameterName = control.parameter.name;
 			var controlValue = control.value;
+			if (control.type == VRCExpressionsMenu.Control.ControlType.Button &&
+				menu.Runtime.Ints.Exists(parameter => parameter.name == parameterName))
+				controlValue = Mathf.RoundToInt(controlValue);
 
 			var isActive = menu.IsVisualActive(parameterName, controlValue);
 
@@ -362,8 +365,9 @@ namespace Lyuma.Av3Emulator.Editor
 		private bool ParameterizedButton(VRCExpressionsMenu.Control control, string parameterName, float wantedValue)
 		{
 			var hasParameter = IsValidParameterName(parameterName);
+			var displayValue = control.type == VRCExpressionsMenu.Control.ControlType.Button ? control.value : wantedValue;
 			return GUILayout.Button(
-				new GUIContent(control.name + (hasParameter ? " (" + parameterName + " = " + wantedValue + ")" : ""),
+				new GUIContent(control.name + (hasParameter ? " (" + parameterName + " = " + displayValue + ")" : ""),
 					control.icon), Styles.ParameterizedButtonStyle, GUILayout.Height(36), GUILayout.MinWidth(40));
 		}
 
