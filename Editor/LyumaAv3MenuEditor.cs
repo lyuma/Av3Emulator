@@ -109,7 +109,8 @@ namespace Lyuma.Av3Emulator.Editor
 				EditorGUILayout.LabelField("(This submenu is null)");
 				return;
 			}
-			for (var controlIndex = 0; controlIndex < _currentMenu.controls.Count; controlIndex++)
+			int visibleControlCount = Mathf.Min(_currentMenu.controls?.Count ?? 0, VRCExpressionsMenu.MAX_CONTROLS);
+			for (var controlIndex = 0; controlIndex < visibleControlCount; controlIndex++)
 			{
 				var control = _currentMenu.controls[controlIndex];
 
@@ -157,7 +158,7 @@ namespace Lyuma.Av3Emulator.Editor
 				}
 			}
 
-			if (_currentMenu.controls.Count == 0)
+			if (visibleControlCount == 0)
 			{
 				EditorGUILayout.LabelField("(This menu has no controls)");
 			}
