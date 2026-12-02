@@ -68,6 +68,7 @@ namespace Lyuma.Av3Emulator.Runtime
 
 			List<VRCPhysBoneCollider> createdColliders = new List<VRCPhysBoneCollider>();
 			var collidingBones = descriptor.GetComponentsInChildren<VRCPhysBone>().Where(AllowsSelfCollision);
+			Transform generatedRoot = null;
 
 			void ExtractCollider(VRCAvatarDescriptor.ColliderConfig config, HumanBodyBones matchedBone, string collisionName, bool isSenderOnly = false)
 			{
@@ -77,66 +78,83 @@ namespace Lyuma.Av3Emulator.Runtime
 
 					if (target)
 					{
-						bool customFingerContact = false;
-						Vector3 localOffset = Vector3.zero;
-						if (IsFingerBone(matchedBone) && target.parent)
-						{
-#if AV3_SDK_NATIVE_FINGER_CONTACTS
-							customFingerContact = extractionType.HasFlag(DescriptorExtractionType.SendersOnly) &&
-								config.state == VRCAvatarDescriptor.ColliderConfig.State.Custom &&
-								config.height > 2f * config.radius && target.localPosition.sqrMagnitude > 0f &&
-								animator.isHuman && target != SmartGetBone(animator, matchedBone);
+						bool isFinger = IsFingerBone(matchedBone);
+						if (isFinger && !target.parent)
+							return;
+#if SDK_3104_OR_NEWER
+						bool useFingerShape = isFinger;
+#else
+						bool useFingerShape = false;
 #endif
+						Vector3 localOffset = Vector3.zero;
+						if (isFinger && !useFingerShape)
+						{
 							localOffset = target.localPosition;
 							target = target.parent;
 						}
 
-						var collider = target.gameObject.AddComponent<VRCPhysBoneCollider>();
-						var senderTarget = customFingerContact ? config.transform : target;
-						var senderObject = senderTarget.gameObject;
-#if AV3_SDK_NATIVE_FINGER_CONTACTS
-						VRCContactSender sender;
-						if (customFingerContact)
+						var addCollider = !isSenderOnly && extractionType.HasFlag(DescriptorExtractionType.CollidersOnly);
+						var addSender = extractionType.HasFlag(DescriptorExtractionType.SendersOnly);
+						if (!target || (!addCollider && !addSender)) return;
+
+						if (generatedRoot == null)
 						{
-							// EditorOnly keeps the sender out of avatar builds.
-							// Start it inactive so the SDK reads the configured target.
-							senderObject = new GameObject("AV3 " + collisionName + " Contact Sender") {tag = "EditorOnly"};
-							senderObject.SetActive(false);
-							senderObject.transform.SetParent(senderTarget, false);
-							sender = senderObject.AddComponent<DescriptorFingerContactSender>();
+							generatedRoot = new GameObject("Av3Emulator Contacts") { tag = "EditorOnly" }.transform;
+							generatedRoot.SetParent(descriptor.transform, false);
 						}
-						else
-							sender = senderObject.AddComponent<VRCContactSender>();
-#else
-						var sender = senderObject.AddComponent<VRCContactSender>();
+						var generatedObject = new GameObject(matchedBone.ToString());
+						generatedObject.transform.SetParent(generatedRoot, false);
+						if (useFingerShape)
+							generatedObject.SetActive(false);
+						if (addCollider)
+						{
+							var collider = generatedObject.AddComponent<VRCPhysBoneCollider>();
+							collider.radius = config.radius;
+							collider.height = config.height;
+							collider.position = config.position + localOffset;
+							collider.rotation = config.rotation;
+							collider.rootTransform = target;
+							collider.shapeType = VRCPhysBoneColliderBase.ShapeType.Capsule;
+#if SDK_3104_OR_NEWER
+							if (useFingerShape)
+								generatedObject.AddComponent<DescriptorFingerPhysBoneShape>();
 #endif
-						sender.hideFlags |= HideFlags.DontSaveInBuild;
+							createdColliders.Add(collider);
+						}
 
-						collider.radius = sender.radius = config.radius;
-						collider.height = sender.height = config.height;
-						collider.position = config.position + localOffset;
-						sender.position = config.position + (customFingerContact ? Vector3.zero : localOffset);
-						collider.rotation = sender.rotation = config.rotation;
-						collider.rootTransform = target;
-						sender.rootTransform = senderTarget;
-
-						collider.shapeType = VRCPhysBoneColliderBase.ShapeType.Capsule;
-						sender.shapeType = ContactBase.ShapeType.Capsule;
-
-						sender.collisionTags.Add(collisionName);
-						if (HasMirrorBone(matchedBone))
-							sender.collisionTags.Add(collisionName + (IsLeftBone(matchedBone) ? "L" : "R"));
-
-						if (customFingerContact)
-							senderObject.SetActive(true);
-
-						if (isSenderOnly || !extractionType.HasFlag(DescriptorExtractionType.CollidersOnly)) Object.DestroyImmediate(collider);
-						else createdColliders.Add(collider);
-
-						if (!extractionType.HasFlag(DescriptorExtractionType.SendersOnly)) 
-							Object.DestroyImmediate(sender);
+						if (addSender)
+						{
+#if SDK_3104_OR_NEWER
+							var sender = useFingerShape
+								? generatedObject.AddComponent<DescriptorFingerContactSender>()
+								: generatedObject.AddComponent<VRCContactSender>();
+#else
+							var sender = generatedObject.AddComponent<VRCContactSender>();
+#endif
+							sender.radius = config.radius;
+							sender.height = config.height;
+							sender.position = config.position + localOffset;
+							sender.rotation = config.rotation;
+							sender.rootTransform = target;
+							sender.shapeType = ContactBase.ShapeType.Capsule;
+							sender.collisionTags.Add(collisionName);
+							if (HasMirrorBone(matchedBone))
+								sender.collisionTags.Add(collisionName + (IsLeftBone(matchedBone) ? "L" : "R"));
+						}
+						if (useFingerShape)
+							generatedObject.SetActive(true);
 					}
 				}
+			}
+
+			void ExtractFinger(VRCAvatarDescriptor.ColliderConfig config, HumanBodyBones matchedBone,
+				string collisionName, int fingerIndex, bool isLeft)
+			{
+#if SDK_3104_OR_NEWER
+				if (config.state == VRCAvatarDescriptor.ColliderConfig.State.Automatic && animator.isHuman)
+					config = VRCAvatarDescriptor.CalcFingerCollider(animator, fingerIndex, isLeft);
+#endif
+				ExtractCollider(config, matchedBone, collisionName);
 			}
 
 			ExtractCollider(descriptor.collider_head, HumanBodyBones.Head, "Head", true);
@@ -144,15 +162,15 @@ namespace Lyuma.Av3Emulator.Runtime
 			ExtractCollider(descriptor.collider_footR, HumanBodyBones.RightToes, "Foot", true);
 			ExtractCollider(descriptor.collider_footL, HumanBodyBones.LeftToes, "Foot", true);
 			ExtractCollider(descriptor.collider_handR, HumanBodyBones.RightHand, "Hand");
-			ExtractCollider(descriptor.collider_fingerLittleR, HumanBodyBones.RightLittleIntermediate, "FingerLittle");
-			ExtractCollider(descriptor.collider_fingerIndexR, HumanBodyBones.RightIndexIntermediate, "FingerIndex");
-			ExtractCollider(descriptor.collider_fingerMiddleR, HumanBodyBones.RightMiddleIntermediate, "FingerMiddle");
-			ExtractCollider(descriptor.collider_fingerRingR, HumanBodyBones.RightRingIntermediate, "FingerRing");
+			ExtractFinger(descriptor.collider_fingerLittleR, HumanBodyBones.RightLittleIntermediate, "FingerLittle", 3, false);
+			ExtractFinger(descriptor.collider_fingerIndexR, HumanBodyBones.RightIndexIntermediate, "FingerIndex", 0, false);
+			ExtractFinger(descriptor.collider_fingerMiddleR, HumanBodyBones.RightMiddleIntermediate, "FingerMiddle", 1, false);
+			ExtractFinger(descriptor.collider_fingerRingR, HumanBodyBones.RightRingIntermediate, "FingerRing", 2, false);
 			ExtractCollider(descriptor.collider_handL, HumanBodyBones.LeftHand, "Hand");
-			ExtractCollider(descriptor.collider_fingerLittleL, HumanBodyBones.LeftLittleIntermediate, "FingerLittle");
-			ExtractCollider(descriptor.collider_fingerIndexL, HumanBodyBones.LeftIndexIntermediate, "FingerIndex");
-			ExtractCollider(descriptor.collider_fingerMiddleL, HumanBodyBones.LeftMiddleIntermediate, "FingerMiddle");
-			ExtractCollider(descriptor.collider_fingerRingL, HumanBodyBones.LeftRingIntermediate, "FingerRing");
+			ExtractFinger(descriptor.collider_fingerLittleL, HumanBodyBones.LeftLittleIntermediate, "FingerLittle", 3, true);
+			ExtractFinger(descriptor.collider_fingerIndexL, HumanBodyBones.LeftIndexIntermediate, "FingerIndex", 0, true);
+			ExtractFinger(descriptor.collider_fingerMiddleL, HumanBodyBones.LeftMiddleIntermediate, "FingerMiddle", 1, true);
+			ExtractFinger(descriptor.collider_fingerRingL, HumanBodyBones.LeftRingIntermediate, "FingerRing", 2, true);
 
 			if (extractionType.HasFlag( DescriptorExtractionType.CollidersOnly))
 				foreach (var p in collidingBones)

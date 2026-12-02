@@ -39,6 +39,9 @@ namespace Lyuma.Av3Emulator.Runtime
 		public object _cachedMenu;
 		public ScriptableObject _cacheKey;
 
+		public delegate void LateUpdateDelegate ();
+		public LateUpdateDelegate lateUpdate;
+
 		class StubObject : ScriptableObject {}
 
 		public void RecreateCache()
@@ -62,6 +65,14 @@ namespace Lyuma.Av3Emulator.Runtime
 
 			if (LyumaAv3Runtime.addRuntimeDelegate != null) {
 				LyumaAv3Runtime.addRuntimeDelegate(this);
+			}
+		}
+
+		private void LateUpdate()
+		{
+			if (lateUpdate != null)
+			{
+				lateUpdate();
 			}
 		}
 

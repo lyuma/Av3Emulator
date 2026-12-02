@@ -17,8 +17,8 @@
   "versionDefines": [
     {
       "name": "com.vrchat.base",
-      "expression": "[3.10.6,4.0.0)",
-      "define": "AV3_SDK_NATIVE_FINGER_CONTACTS"
+      "expression": "[3.10.4,4.0.0)",
+      "define": "SDK_3104_OR_NEWER"
     }
   ],
   "noEngineReferences": false

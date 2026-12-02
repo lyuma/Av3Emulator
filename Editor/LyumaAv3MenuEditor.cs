@@ -117,7 +117,8 @@ namespace Lyuma.Av3Emulator.Editor
 				{
 					if (menu.Runtime.ParameterNames == null) return true;
 
-					return ParameterCorrect(control.parameter) && control.subParameters.All(ParameterCorrect);
+					return ParameterCorrect(control.parameter) && (
+						control.subParameters == null || control.subParameters.All(ParameterCorrect));
 
 					bool ParameterCorrect(VRCExpressionsMenu.Control.Parameter parameter) =>
 						parameter == null || string.IsNullOrEmpty(parameter.name) || // it's not specified parameter
@@ -223,13 +224,23 @@ namespace Lyuma.Av3Emulator.Editor
 			EditorGUILayout.EndHorizontal();
 		}
 
+		private bool CheckSubParameters(VRCExpressionsMenu.Control control, int len, string type)
+		{
+			if (control.subParameters == null || control.subParameters.Length < len || control.subParameters.Take(len).Any(a => a == null))
+			{
+				EditorGUILayout.HelpBox(type + "Puppet has null axes: " + control.name, MessageType.Warning);
+				return false;
+			}
+			return true;
+		}
+
 		private void FromRadial(VRCExpressionsMenu.Control control, int controlIndex)
 		{
 			var menu = TargetMenu;
 
 			SubControl(control, controlIndex, menu, "Radial");
 
-			if (menu.IsActiveControl(controlIndex))
+			if (CheckSubParameters(control, 1, "Radial") && menu.IsActiveControl(controlIndex))
 			{
 				if (control.subParameters.Length > 0)
 				{
@@ -244,7 +255,7 @@ namespace Lyuma.Av3Emulator.Editor
 
 			SubControl(control, controlIndex, menu, "TwoAxis");
 
-			if (menu.IsActiveControl(controlIndex))
+			if (CheckSubParameters(control, 2, "TwoAxis") && menu.IsActiveControl(controlIndex))
 			{
 				var sanitySubParamLength = control.subParameters.Length;
 				if (sanitySubParamLength > 0) SliderFloat(menu, control.subParameters[0], "Horizontal", -1f, 1f);
@@ -268,9 +279,15 @@ namespace Lyuma.Av3Emulator.Editor
 		{
 			var menu = TargetMenu;
 
+			if (control.subParameters == null || control.subParameters.Take(2).Any(a => a == null))
+			{
+				EditorGUILayout.HelpBox("FourAxisPuppet has null axes: " + control.name, MessageType.Warning);
+				return;
+			}
+
 			SubControl(control, controlIndex, menu, "FourAxis");
 
-			if (menu.IsActiveControl(controlIndex))
+			if (CheckSubParameters(control, 4, "FourAxis") && menu.IsActiveControl(controlIndex))
 			{
 				var sanitySubParamLength = control.subParameters.Length;
 				if (sanitySubParamLength > 0) SliderFloat(menu, control.subParameters[0], "Up", 0f, 1f);

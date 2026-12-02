@@ -363,7 +363,8 @@ namespace Lyuma.Av3Emulator.Editor.GestureManagerBridge
 		{
 
 			// UnityEngine.Debug.Log("Create Inspector GUI");
-			var menu = TargetMenu;
+			var menu = (GestureManagerAv3Menu)TargetMenu;
+			menu.lateUpdate += OnLateUpdateDelegate;
 			LyumaAv3Runtime runtime = menu.Runtime;
 
 			VRCAvatarDescriptor avadesc = runtime.avadesc;
@@ -381,6 +382,25 @@ namespace Lyuma.Av3Emulator.Editor.GestureManagerBridge
 				inspectorWindow.minSize = inspectorWindow.minSize;
 			}
 			return _root;
+		}
+
+		static MethodInfo RadialMenu_UpdateRunning = typeof(RadialMenu).GetMethod("UpdateRunning",
+			BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+		private void OnLateUpdateDelegate()
+		{
+			if (cachedMenu != null)
+			{
+				RadialMenu_UpdateRunning?.Invoke(cachedMenu, null);
+			}
+		}
+
+		private void OnDisable()
+		{
+			var gmenu = (GestureManagerAv3Menu)TargetMenu;
+			if (gmenu != null) {
+				gmenu.lateUpdate -= OnLateUpdateDelegate;
+			}
 		}
 
 		private void ResetMenu()
