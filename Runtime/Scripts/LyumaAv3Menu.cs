@@ -225,9 +225,8 @@ namespace Lyuma.Av3Emulator.Runtime
 			}
 			int idx = _activeControlIndex.Value;
 			var lastStack = MenuStack.Count == 0 ? RootMenu : MenuStack[MenuStack.Count - 1].ExpressionsMenu;
-			if (lastStack != null && lastStack.controls != null && idx < lastStack.controls.Count) {
-				var control = lastStack.controls[idx];
-				foreach (var subp in control.subParameters) {
+			if (lastStack != null && lastStack.controls != null && idx < lastStack.controls.Count && lastStack.controls[idx].subParameters != null) {
+				foreach (var subp in lastStack.controls[idx].subParameters) {
 					if (subp.name == ParamName) {
 						return true;
 					}
