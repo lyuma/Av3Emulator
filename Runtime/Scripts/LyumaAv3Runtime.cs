@@ -272,6 +272,75 @@ namespace Lyuma.Av3Emulator.Runtime
 			}
 		}
 
+		private bool UsesMaterialContactIdentity()
+		{
+			var dynamicsEmulator = emulator ? emulator : AvatarSyncSource?.emulator;
+			return !IsMirrorClone && !IsShadowClone &&
+				dynamicsEmulator && !dynamicsEmulator.DisableAvatarDynamicsIntegration;
+		}
+
+		private void BindMaterialContactIdentity()
+		{
+			if (!hasMaterialContactIdentity || !UsesMaterialContactIdentity())
+				return;
+
+			var contacts = avadesc.GetComponentsInChildren<ContactBase>(true);
+			var sdkContact = contacts.FirstOrDefault(contact => contact.playerId > 0);
+			useSdkMaterialContactPlayerId = sdkContact != null;
+			contactPlayerId = useSdkMaterialContactPlayerId ? sdkContact.playerId : nextMaterialContactPlayerId++;
+
+			if (materialContactInitializer == null || ContactBase.OnInitialize != materialContactInitializer)
+			{
+				var sdkInitialize = ContactBase.OnInitialize;
+				materialContactInitializer = contact =>
+				{
+					if (sdkInitialize != null && !sdkInitialize(contact))
+						return false;
+
+					var descriptor = contact.GetComponentInParent<VRCAvatarDescriptor>();
+					if (descriptor)
+					{
+						var avatarAnimator = descriptor.GetComponent<Animator>();
+						LyumaAv3Runtime runtime = null;
+						if (!avatarAnimator || !animatorToTopLevelRuntime.TryGetValue(avatarAnimator, out runtime))
+							runtime = descriptor.GetComponentInChildren<LyumaAv3Runtime>(true);
+						if (runtime && runtime.avadesc == descriptor && runtime.contactPlayerId > 0 &&
+							runtime.UsesMaterialContactIdentity())
+						{
+							if (!runtime.useSdkMaterialContactPlayerId && contact.playerId > 0 &&
+								contact.playerId != runtime.contactPlayerId)
+							{
+								runtime.useSdkMaterialContactPlayerId = true;
+								runtime.contactPlayerId = contact.playerId;
+								foreach (var sibling in descriptor.GetComponentsInChildren<ContactBase>(true))
+									runtime.BindMaterialContactIdentity(sibling);
+							}
+							else
+							{
+								runtime.BindMaterialContactIdentity(contact);
+							}
+						}
+					}
+					return true;
+				};
+				ContactBase.OnInitialize = materialContactInitializer;
+			}
+
+			foreach (var contact in contacts)
+				BindMaterialContactIdentity(contact);
+		}
+
+		private void BindMaterialContactIdentity(ContactBase contact)
+		{
+			contact.playerId = contactPlayerId;
+			// The SDK caches the receiver's ID in Start and reads the sender's ID on each shader update.
+			if (contact is ContactReceiver receiver && (bool)materialContactWriteField.GetValue(receiver) &&
+				materialContactDataField.GetValue(receiver) is Vector4[] data && data.Length == materialContactReceiverIndex + 1)
+			{
+				data[materialContactReceiverIndex].x = BitConverter.ToSingle(BitConverter.GetBytes(contactPlayerId), 0);
+			}
+		}
+
 		private bool isBeingSynced(string paramName)
 		{
 			int idx;
@@ -870,6 +939,18 @@ namespace Lyuma.Av3Emulator.Runtime
 		private Component[] headChops; 
 		
 		private Dictionary<Transform, HeadChopDataStorage> headChopData;
+		private static readonly FieldInfo materialContactDataField = typeof(ContactReceiver)
+			.GetField("shader_ContactDataBuffer", BindingFlags.Instance | BindingFlags.NonPublic);
+		private static readonly FieldInfo materialContactWriteField = typeof(ContactReceiver).GetField("writeToMaterials");
+		private static readonly int materialContactReceiverIndex = typeof(ContactReceiver)
+			.GetField("SHADER_MAX_TARGET_CONTACTS", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) is int targetCount
+				? targetCount : -1;
+		private static readonly bool hasMaterialContactIdentity = materialContactReceiverIndex >= 0 &&
+			materialContactDataField?.FieldType == typeof(Vector4[]) && materialContactWriteField?.FieldType == typeof(bool);
+		private static Func<ContactBase, bool> materialContactInitializer;
+		// Keep fallback IDs away from the SDK's sequential preview IDs.
+		private static int nextMaterialContactPlayerId = 1 << 24;
+		private bool useSdkMaterialContactPlayerId;
 		private static int globalContactPlayerId;
 		private  int contactPlayerId;
 
@@ -1808,6 +1889,7 @@ namespace Lyuma.Av3Emulator.Runtime
 			else
 			{
 				contactPlayerId = globalContactPlayerId++;
+				BindMaterialContactIdentity();
 			}
 
 			if (this.emulator != null && this.emulator.EnablePlayerContactPermissions)
