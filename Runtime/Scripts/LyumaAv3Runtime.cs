@@ -671,14 +671,14 @@ namespace Lyuma.Av3Emulator.Runtime
 				runtime => runtime.PreviewMode ? 1 : 0,
 				(runtime, value) => runtime.PreviewMode = (int)value == 1),
 			new BuiltinParameterDefinition("ScaleModified", VRCExpressionParameters.ValueType.Bool, 
-				runtime => runtime.EnableAvatarScaling && runtime.AvatarHeight != runtime.DefaultViewPosition.y,
+				runtime => runtime.CanScaleAvatar && runtime.AvatarHeight != runtime.DefaultViewPosition.y,
 				(runtime, value) => { }), //Modifying this doesn't make sense, this field is un-editable in VRC
 			new BuiltinParameterDefinition("ScaleFactor", VRCExpressionParameters.ValueType.Float, 
-				runtime => runtime.EnableAvatarScaling ? runtime.AvatarHeight / runtime.DefaultViewPosition.y : 1.0f,
-				(runtime, value) => { if (runtime.EnableAvatarScaling) runtime.AvatarHeight = runtime.DefaultViewPosition.y * (float)value; }),
+				runtime => runtime.CanScaleAvatar ? runtime.AvatarHeight / runtime.DefaultViewPosition.y : 1.0f,
+				(runtime, value) => { if (runtime.CanScaleAvatar) runtime.AvatarHeight = runtime.DefaultViewPosition.y * (float)value; }),
 			new BuiltinParameterDefinition("ScaleFactorInverse", VRCExpressionParameters.ValueType.Float, 
-				runtime =>  runtime.EnableAvatarScaling ? 1.0f / (runtime.AvatarHeight / runtime.DefaultViewPosition.y) : 1.0f,
-				(runtime, value) => { if (runtime.EnableAvatarScaling) runtime.AvatarHeight = runtime.DefaultViewPosition.y / (float)value; }),
+				runtime =>  runtime.CanScaleAvatar ? 1.0f / (runtime.AvatarHeight / runtime.DefaultViewPosition.y) : 1.0f,
+				(runtime, value) => { if (runtime.CanScaleAvatar) runtime.AvatarHeight = runtime.DefaultViewPosition.y / (float)value; }),
 			new BuiltinParameterDefinition("EyeHeightAsMeters", VRCExpressionParameters.ValueType.Float, 
 				runtime => runtime.avadesc.ViewPosition.y,
 				(runtime, value) => { }), //Modifying this doesn't make sense, this field is un-editable in VRC
@@ -755,6 +755,7 @@ namespace Lyuma.Av3Emulator.Runtime
 		[Range(0.2f, 5f)] public float AvatarHeight = 1;
 		[HideInInspector] public Vector3 DefaultViewPosition;
 		private Vector3 DefaultAvatarScale;
+		private bool CanScaleAvatar => EnableAvatarScaling && DefaultViewPosition.y != 0f;
 		public Vector3 VisualOffset;
 		private Vector3 SavedPosition;
 		private bool IsCurrentlyVisuallyOffset = false;
@@ -3315,7 +3316,7 @@ namespace Lyuma.Av3Emulator.Runtime
 			}
 			IsLocal = AvatarSyncSource == this;
 			float scale = 1.0f;
-			if (EnableAvatarScaling) {
+			if (CanScaleAvatar) {
 				scale = (TestExtremeAvatarScaling ? AvatarHeight * AvatarHeight : AvatarHeight) / DefaultViewPosition.y;
 			}
 
@@ -3735,11 +3736,6 @@ namespace Lyuma.Av3Emulator.Runtime
 							outputf = Floats[fidx].value;
 							typ = "float";
 						} else {
-							float scale = 1.0f;
-							if (EnableAvatarScaling) {
-								scale = (TestExtremeAvatarScaling ? AvatarHeight * AvatarHeight : AvatarHeight) / DefaultViewPosition.y;
-							}
-
 							BuiltinParameterDefinition oscParam =
 								BUILTIN_PARAMETERS.FirstOrDefault(x => x.name == prop.name);
 							if (oscParam == null)
