@@ -33,6 +33,8 @@ using VRC.SDK3.Dynamics.Contact.Components;
 using VRC.SDK3.Dynamics.PhysBone.Components;
 using VRC.SDKBase;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("lyuma.av3emulator.Editor")]
+
 namespace Lyuma.Av3Emulator.Runtime
 {
 	// [RequireComponent(typeof(Animator))]
@@ -2466,6 +2468,39 @@ namespace Lyuma.Av3Emulator.Runtime
 		private bool isResetting;
 		private bool isResettingHold;
 		private bool isResettingSel;
+
+		private bool resetRemoteClonesRequested;
+		private GameObject[] remoteClonesToReset;
+		private AnimatorCullingMode? remoteResetCullingMode;
+
+		internal void OnInspectorAvatarResetChanged()
+		{
+			resetRemoteClonesRequested = ResetAvatar && AvatarSyncSource == this &&
+				!IsMirrorClone && !IsShadowClone && !ResetAndHold &&
+				!isResetting && !isResettingHold && playableGraph.IsValid();
+		}
+
+		private void ResetRemoteClonesAfterLocalDefaults()
+		{
+			var clones = remoteClonesToReset;
+			remoteClonesToReset = null;
+			if (clones == null)
+				return;
+
+			foreach (var clone in clones)
+			{
+				if (!clone || !NonLocalClones.Contains(clone) ||
+					!clone.TryGetComponent(out LyumaAv3Runtime remote) || remote == this ||
+					remote.AvatarSyncSource != this || remote.IsMirrorClone || remote.IsShadowClone ||
+					remote.ResetAndHold || remote.isResettingHold || remote.isResetting)
+					continue;
+
+				if (remote.animator != null)
+					remote.remoteResetCullingMode = remote.animator.cullingMode;
+				remote.ResetAvatar = true;
+			}
+		}
+
 		void LateUpdate() {
 			if (VisitOurGithub != LyumaAv3Emulator.GIT_REPO) {
 				VisitOurGithub = LyumaAv3Emulator.GIT_REPO;
@@ -2828,6 +2863,12 @@ namespace Lyuma.Av3Emulator.Runtime
 					PrevAnimatorToViewLiteParamsShow0 = (char)126;
 				}
 			}
+			if (!ResetAvatar || ResetAndHold)
+				resetRemoteClonesRequested = false;
+			if (ResetAndHold)
+				remoteClonesToReset = null;
+			if (ResetAndHold || (!ResetAvatar && !isResetting))
+				remoteResetCullingMode = null;
 			if (ResetAvatar && ResetAndHold) {
 				return;
 			}
@@ -2838,6 +2879,8 @@ namespace Lyuma.Av3Emulator.Runtime
 			if (isResetting && !ResetAndHold) {
 				Debug.Log("Resetting!!!", this);
 				if (attachedAnimators == null) {
+					remoteClonesToReset = null;
+					remoteResetCullingMode = null;
 					if (AvatarSyncSource == this) {
 						AvatarSyncSource = null;
 					}
@@ -2851,12 +2894,21 @@ namespace Lyuma.Av3Emulator.Runtime
 				isResetting = false;
 				isResettingHold = false;
 				frameIndex = 0;
+				if (remoteResetCullingMode.HasValue && animator != null)
+					animator.cullingMode = remoteResetCullingMode.Value;
+				remoteResetCullingMode = null;
+				ResetRemoteClonesAfterLocalDefaults();
 			}
 			if (animator == null)
 			{
 				return;
 			}
 			if (PrevAnimatorToDebug != (char)(int)DebugDuplicateAnimator || ResetAvatar || attachedAnimators == null) {
+				if (resetRemoteClonesRequested)
+				{
+					remoteClonesToReset = NonLocalClones.ToArray();
+					resetRemoteClonesRequested = false;
+				}
 				actionIndex = fxIndex = gestureIndex = additiveIndex = sittingIndex = ikposeIndex = tposeIndex = -1;
 				altActionIndex = altFXIndex = altGestureIndex = altAdditiveIndex = -1;
 				// animator.runtimeAnimatorController = null;
