@@ -99,10 +99,14 @@ namespace Lyuma.Av3Emulator.Editor
 			EditorGUILayout.ObjectField(_currentMenu, typeof(VRCExpressionsMenu), false);
 			EditorGUI.EndDisabledGroup();
 
-			EditorGUI.BeginDisabledGroup(isInRootMenu || menu.HasActiveControl());
+			var puppetIsOpen = menu.HasActiveControl();
+			EditorGUI.BeginDisabledGroup(isInRootMenu && !puppetIsOpen);
 			if (GUILayout.Button("Back"))
 			{
-				menu.UserBack();
+				if (puppetIsOpen)
+					menu.UserControlExit();
+				else
+					menu.UserBack();
 			}
 			EditorGUI.EndDisabledGroup();
 			if (_currentMenu == null) {
@@ -189,12 +193,11 @@ namespace Lyuma.Av3Emulator.Editor
 			var isActive = menu.IsVisualActive(parameterName, controlValue);
 
 			EditorGUILayout.BeginHorizontal();
-			EditorGUI.BeginDisabledGroup(menu.HasActiveControl());
 			if (GreenBackground(isActive, () => ParameterizedButton(control, parameterName, controlValue)))
 			{
+				menu.UserControlExit();
 				menu.UserToggle(parameterName, controlValue);
 			}
-			EditorGUI.EndDisabledGroup();
 			LabelType(labelType);
 			EditorGUILayout.EndHorizontal();
 		}
@@ -207,9 +210,9 @@ namespace Lyuma.Av3Emulator.Editor
 			var wantedValue = control.value;
 
 			EditorGUILayout.BeginHorizontal();
-			EditorGUI.BeginDisabledGroup(menu.HasActiveControl());
 			if (ParameterizedButton(control, parameterName, wantedValue))
 			{
+				menu.UserControlExit();
 				if (IsValidParameterName(parameterName))
 				{
 					menu.UserSubMenu(control.subMenu, parameterName, wantedValue);
@@ -219,7 +222,6 @@ namespace Lyuma.Av3Emulator.Editor
 					menu.UserSubMenu(control.subMenu);
 				}
 			}
-			EditorGUI.EndDisabledGroup();
 			LabelType("SubMenu");
 			EditorGUILayout.EndHorizontal();
 		}
@@ -257,21 +259,11 @@ namespace Lyuma.Av3Emulator.Editor
 
 			if (CheckSubParameters(control, 2, "TwoAxis") && menu.IsActiveControl(controlIndex))
 			{
-				var sanitySubParamLength = control.subParameters.Length;
+				var sanitySubParamLength = control.subParameters?.Length ?? 0;
 				if (sanitySubParamLength > 0) SliderFloat(menu, control.subParameters[0], "Horizontal", -1f, 1f);
 				if (sanitySubParamLength > 1) SliderFloat(menu, control.subParameters[1], "Vertical", -1f, 1f);
 
-				var oldColor = Color.HSVToRGB(
-					0,
-					sanitySubParamLength > 0 ? menu.FindFloat(control.subParameters[0].name) * 0.5f + 0.5f : 0,
-					sanitySubParamLength > 1 ? menu.FindFloat(control.subParameters[1].name) * 0.5f + 0.5f : 0);
-				var newColor = EditorGUILayout.ColorField(oldColor);
-				if (oldColor.r != newColor.r || oldColor.g != newColor.g || oldColor.b != newColor.b)
-				{
-					Color.RGBToHSV(newColor, out _, out var s, out var v);
-					if (sanitySubParamLength > 0) menu.UserFloat(control.subParameters[0].name, s  * 2 - 1);
-					if (sanitySubParamLength > 1) menu.UserFloat(control.subParameters[1].name, v * 2 - 1);
-				}
+				DirectionalPuppetPad(menu, control);
 			}
 		}
 
@@ -289,59 +281,122 @@ namespace Lyuma.Av3Emulator.Editor
 
 			if (CheckSubParameters(control, 4, "FourAxis") && menu.IsActiveControl(controlIndex))
 			{
-				var sanitySubParamLength = control.subParameters.Length;
+				var sanitySubParamLength = control.subParameters?.Length ?? 0;
 				if (sanitySubParamLength > 0) SliderFloat(menu, control.subParameters[0], "Up", 0f, 1f);
 				if (sanitySubParamLength > 1) SliderFloat(menu, control.subParameters[1], "Right", 0f, 1f);
 				if (sanitySubParamLength > 2) SliderFloat(menu, control.subParameters[2], "Down", 0f, 1f);
 				if (sanitySubParamLength > 3) SliderFloat(menu, control.subParameters[3], "Left", 0f, 1f);
 
-				var oldColor = Color.HSVToRGB(
-					0,
-					(sanitySubParamLength > 0 ? menu.FindFloat(control.subParameters[0].name) : 0) * 0.5f + 0.5f
-					-(sanitySubParamLength > 2 ? menu.FindFloat(control.subParameters[2].name) : 0) * 0.5f + 0.5f,
-					(sanitySubParamLength > 1 ? menu.FindFloat(control.subParameters[1].name) : 0) * 0.5f + 0.5f
-					-(sanitySubParamLength > 3 ? menu.FindFloat(control.subParameters[3].name) : 0) * 0.5f + 0.5f);
-				var newColor = EditorGUILayout.ColorField(oldColor);
-				if (oldColor.r != newColor.r || oldColor.g != newColor.g || oldColor.b != newColor.b)
-				{
-					Color.RGBToHSV(newColor, out _, out var s, out var v);
-					if (sanitySubParamLength > 0) menu.UserFloat(control.subParameters[0].name, Mathf.Clamp(v  * 2 - 1, 0f, 1f));
-					if (sanitySubParamLength > 1) menu.UserFloat(control.subParameters[1].name, Mathf.Clamp(s  * 2 - 1, 0f, 1f));
-					if (sanitySubParamLength > 2) menu.UserFloat(control.subParameters[2].name, -Mathf.Clamp(v  * 2 - 1, -1f, 0f));
-					if (sanitySubParamLength > 3) menu.UserFloat(control.subParameters[3].name, -Mathf.Clamp(s  * 2 - 1, -1f, 0f));
-				}
+				DirectionalPuppetPad(menu, control);
 			}
+		}
+
+		private static void DirectionalPuppetPad(LyumaAv3Menu menu, VRCExpressionsMenu.Control control)
+		{
+			var original = ReadDirectionalPuppet(menu, control);
+			if (DrawPuppetPad(original, out var direction))
+				ApplyDirectionalPuppet(menu, control, direction);
+		}
+
+		private static Vector2 ReadDirectionalPuppet(LyumaAv3Menu menu, VRCExpressionsMenu.Control control)
+		{
+			return control.type == VRCExpressionsMenu.Control.ControlType.TwoAxisPuppet
+				? new Vector2(Read(0), Read(1))
+				: new Vector2(Read(1) - Read(3), Read(0) - Read(2));
+
+			float Read(int slot) => slot < (control.subParameters?.Length ?? 0) ? menu.FindFloat(control.subParameters[slot]?.name) : 0f;
+		}
+
+		private static void ApplyDirectionalPuppet(LyumaAv3Menu menu, VRCExpressionsMenu.Control control, Vector2 direction)
+		{
+			var axis = Vector2.ClampMagnitude(direction, 1f);
+			if (control.type == VRCExpressionsMenu.Control.ControlType.TwoAxisPuppet)
+			{
+				Set(0, axis.x);
+				Set(1, axis.y);
+			}
+			else
+			{
+				Set(0, Mathf.Max(0f, axis.y));
+				Set(1, Mathf.Max(0f, axis.x));
+				Set(2, Mathf.Max(0f, -axis.y));
+				Set(3, Mathf.Max(0f, -axis.x));
+			}
+
+			void Set(int slot, float value)
+			{
+				string name = slot < (control.subParameters?.Length ?? 0) ? control.subParameters[slot]?.name : null;
+				if (!string.IsNullOrEmpty(name))
+					menu.UserFloat(name, value);
+			}
+		}
+
+		private static bool DrawPuppetPad(Vector2 current, out Vector2 direction)
+		{
+			var bounds = EditorGUILayout.GetControlRect(false, 116f);
+			float width = Mathf.Min(bounds.width, bounds.height);
+			var pad = new Rect(bounds.center.x - width / 2f, bounds.y, width, width);
+			float radius = Mathf.Max(1f, width / 2f - 8f);
+			int id = GUIUtility.GetControlID("AV3 Puppet Pad".GetHashCode(), FocusType.Passive, pad);
+			var input = Event.current;
+			direction = current;
+			switch (input.GetTypeForControl(id))
+			{
+				case EventType.MouseDown when input.button == 0 && pad.Contains(input.mousePosition):
+					GUIUtility.hotControl = id;
+					break;
+				case EventType.MouseDrag when GUIUtility.hotControl == id:
+					break;
+				case EventType.MouseUp when input.button == 0 && GUIUtility.hotControl == id:
+					GUIUtility.hotControl = 0;
+					input.Use();
+					return false;
+				case EventType.Repaint:
+					var background = EditorGUIUtility.isProSkin ? new Color(0.16f, 0.18f, 0.21f) : new Color(0.82f, 0.85f, 0.89f);
+					var line = EditorGUIUtility.isProSkin ? new Color(0.39f, 0.43f, 0.48f) : new Color(0.49f, 0.54f, 0.59f);
+					EditorGUI.DrawRect(pad, background);
+					var center = pad.center;
+					EditorGUI.DrawRect(new Rect(center.x - radius, center.y, radius * 2f, 1f), line);
+					EditorGUI.DrawRect(new Rect(center.x, center.y - radius, 1f, radius * 2f), line);
+					var point = center + radius * new Vector2(Mathf.Clamp(current.x, -1f, 1f), -Mathf.Clamp(current.y, -1f, 1f));
+					EditorGUI.DrawRect(new Rect(point.x - 4f, point.y - 4f, 8f, 8f), EditorGUIUtility.isProSkin ? Color.white : Color.black);
+					return false;
+				default:
+					return false;
+			}
+
+			Vector2 offset = (input.mousePosition - pad.center) / radius;
+			direction = new Vector2(offset.x, -offset.y);
+			GUI.changed = true;
+			input.Use();
+			return true;
 		}
 
 		private void SubControl(VRCExpressionsMenu.Control control, int controlIndex, LyumaAv3Menu menu, string labelType)
 		{
-			var parameterName = control.parameter.name;
-			var intValue = (int) control.value;
-
-			var isActive = menu.IsVisualActive(parameterName, intValue);
+			var parameterName = control.parameter?.name;
+			var intGate = menu.Runtime.Ints.Find(param => param.name == parameterName);
+			var wantedValue = intGate != null ? control.value : (int)control.value;
+			var isActive = intGate != null ? intGate.value == wantedValue : menu.IsVisualActive(parameterName, wantedValue);
 
 			EditorGUILayout.BeginHorizontal();
-			EditorGUI.BeginDisabledGroup(menu.HasActiveControl() && !menu.IsActiveControl(controlIndex));
-			if (GreenBackground(isActive || menu.IsActiveControl(controlIndex), () => ParameterizedButton(control, parameterName, intValue)))
+			if (GreenBackground(isActive || menu.IsActiveControl(controlIndex), () => ParameterizedButton(control, parameterName, wantedValue)))
 			{
-				if (!menu.IsActiveControl(controlIndex))
+				bool wasActive = menu.IsActiveControl(controlIndex);
+				menu.UserControlExit();
+				if (!wasActive)
 				{
 					if (IsValidParameterName(parameterName))
 					{
-						menu.UserControlEnter(controlIndex, parameterName, intValue);
+						menu.UserControlEnter(controlIndex, parameterName, wantedValue);
 					}
 					else
 					{
 						menu.UserControlEnter(controlIndex);
 					}
 				}
-				else
-				{
-					menu.UserControlExit();
-				}
 			}
 
-			EditorGUI.EndDisabledGroup();
 			LabelType(labelType);
 			EditorGUILayout.EndHorizontal();
 		}

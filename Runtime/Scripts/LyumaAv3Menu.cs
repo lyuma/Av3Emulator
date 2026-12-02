@@ -60,6 +60,7 @@ namespace Lyuma.Av3Emulator.Runtime
 		public VRCExpressionsMenu RootMenu;
 		public List<MenuConditional> MenuStack { get; } = new List<MenuConditional>();
 		public bool IsMenuOpen { get; set; }
+		private float _activeControlParameterValue;
 		private int? _activeControlIndex = null;
 		private string _activeControlParameterName;
 
@@ -142,7 +143,8 @@ namespace Lyuma.Av3Emulator.Runtime
 
 			_activeControlIndex = controlIndex;
 			_activeControlParameterName = paramName;
-			DoSetRuntimeX(paramName, enterValue);
+			_activeControlParameterValue = enterValue;
+			DoSetRuntimeX(paramName, enterValue, roundInteger: true);
 		}
 
 		public void UserControlExit()
@@ -157,11 +159,11 @@ namespace Lyuma.Av3Emulator.Runtime
 			_activeControlParameterName = null;
 		}
 
-		private void DoSetRuntimeX(string paramName, float newValue)
+		private void DoSetRuntimeX(string paramName, float newValue, bool roundInteger = false)
 		{
 			var intParam = Runtime.Ints.Find(param => param.name == paramName);
 			if (intParam != null) {
-				intParam.value = (int)newValue;
+				intParam.value = roundInteger ? Mathf.RoundToInt(newValue) : (int)newValue;
 			}
 			var floatParam = Runtime.Floats.Find(param => param.name == paramName);
 			if (floatParam != null) {
@@ -208,6 +210,19 @@ namespace Lyuma.Av3Emulator.Runtime
 
 			floatParam.value = newValue;
 			floatParam.exportedValue = newValue;
+		}
+
+		private void Update()
+		{
+			if (!Runtime || _activeControlParameterName == null)
+				return;
+
+			var parameter = Runtime.Ints.Find(value => value.name == _activeControlParameterName);
+			if (parameter != null && parameter.value != _activeControlParameterValue)
+			{
+				_activeControlIndex = null;
+				_activeControlParameterName = null;
+			}
 		}
 
 		public bool HasActiveControl()
