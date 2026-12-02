@@ -208,7 +208,7 @@ namespace Lyuma.Av3Emulator.Editor.GestureManagerBridge
 				protected override void InternalSet(float value) {
 #endif
 					UnityEngine.Debug.Log("Internal set int " + param.name + " to " + value + " was " + param.value + "(" + param.lastValue + ")");
-					param.value = (int)value;
+					param.value = Mathf.RoundToInt(value);
 				}
 			}
 			class StubVrcFloatParam : Vrc3Param {
