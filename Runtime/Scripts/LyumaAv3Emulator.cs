@@ -71,6 +71,7 @@ namespace Lyuma.Av3Emulator.Runtime
 		private bool RestartingEmulator;
 		public bool disableRadialMenu = false;
 		private bool lastDisableRadialMenu = false;
+		public bool experimentalUseCustomGMMenu = false;
 		public bool EnableAvatarScaling = true;
 		public bool EnablePlayerContactPermissions = false;
 		public bool HaveEyesFollowMouse = true;
