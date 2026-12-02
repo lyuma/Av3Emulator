@@ -1766,6 +1766,10 @@ namespace Lyuma.Av3Emulator.Runtime
 			if (avadesc.gameObject.layer != 12 || desiredLayer == 18 || IsShadowClone) {
 				avadesc.gameObject.layer = desiredLayer;
 			}
+#if UNITY_STANDALONE
+			if (!IsMirrorClone && !IsShadowClone)
+				AvatarConstraintRegistration.Initialize(avadesc.transform, animator);
+#endif
 			allTransforms = avadesc.gameObject.GetComponentsInChildren<Transform>(true);
 			foreach (Transform t in allTransforms) {
 				if (t.gameObject.layer != 12 || desiredLayer == 18 || IsShadowClone) {
