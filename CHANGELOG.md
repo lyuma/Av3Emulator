@@ -1,4 +1,8 @@
-### New features in v 3.5.1:
+### New features in v 3.5.2:
+
+3.5.2:
+
+- Fix crash when NDMF not installed or missing default controller layers
 
 3.5.1:
 
