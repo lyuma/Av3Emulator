@@ -21,6 +21,11 @@
     "defineConstraints": [],
     "versionDefines": [
         {
+            "name": "com.vrchat.avatars",
+            "expression": "[3.10.6,4.0.0)",
+            "define": "AV3_NATIVE_FACE_TRACKING"
+        },
+        {
             "name": "vrchat.blackstartx.gesture-manager",
             "expression": "3.8.3",
             "define": "GESTURE_MANAGER"
