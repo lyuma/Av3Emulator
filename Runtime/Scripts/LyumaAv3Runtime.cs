@@ -144,6 +144,7 @@ namespace Lyuma.Av3Emulator.Runtime
 		[HideInInspector] public LyumaAv3Runtime ShadowCloneRuntime;
 		[HideInInspector] public List<GameObject> NonLocalClones = new List<GameObject>();
 		[HideInInspector] public List<LyumaAv3Runtime> NonLocalCloneRuntimes = new List<LyumaAv3Runtime>();
+		private bool pruneDestroyedNonLocalClones;
 		[Tooltip("To view both copies at once")] public bool DebugOffsetMirrorClone = false;
 		public bool ViewMirrorReflection;
 		private bool LastViewMirrorReflection;
@@ -1537,6 +1538,10 @@ namespace Lyuma.Av3Emulator.Runtime
 				GameObject.Destroy(clone);
 			}
 			NonLocalClones.Clear();
+			NonLocalCloneRuntimes.Clear();
+			if (AvatarSyncSource != null && AvatarSyncSource != this && !IsMirrorClone && !IsShadowClone) {
+				AvatarSyncSource.pruneDestroyedNonLocalClones = true;
+			}
 		}
 
 		void Awake()
@@ -2764,6 +2769,11 @@ namespace Lyuma.Av3Emulator.Runtime
 			}
 			if ((IsMirrorClone || IsShadowClone) && frameIndex == 2) {
 				playableGraph.Play();
+			}
+			if (pruneDestroyedNonLocalClones) {
+				NonLocalClones.RemoveAll(clone => clone == null);
+				NonLocalCloneRuntimes.RemoveAll(runtime => runtime == null);
+				pruneDestroyedNonLocalClones = false;
 			}
 			frameIndex += 1;
 			if (broadcastStartNextFrame) {
