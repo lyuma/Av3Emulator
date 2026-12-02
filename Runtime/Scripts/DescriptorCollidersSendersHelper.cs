@@ -68,6 +68,7 @@ namespace Lyuma.Av3Emulator.Runtime
 
 			List<VRCPhysBoneCollider> createdColliders = new List<VRCPhysBoneCollider>();
 			var collidingBones = descriptor.GetComponentsInChildren<VRCPhysBone>().Where(AllowsSelfCollision);
+			Transform generatedRoot = null;
 
 			void ExtractCollider(VRCAvatarDescriptor.ColliderConfig config, HumanBodyBones matchedBone, string collisionName, bool isSenderOnly = false)
 			{
@@ -88,28 +89,42 @@ namespace Lyuma.Av3Emulator.Runtime
 							target = target.parent;
 						}
 
-						var collider = target.gameObject.AddComponent<VRCPhysBoneCollider>();
-						var sender = target.gameObject.AddComponent<VRCContactSender>();
-						sender.hideFlags |= HideFlags.DontSaveInBuild;
+						var addCollider = !isSenderOnly && extractionType.HasFlag(DescriptorExtractionType.CollidersOnly);
+						var addSender = extractionType.HasFlag(DescriptorExtractionType.SendersOnly);
+						if (!target || (!addCollider && !addSender)) return;
 
-						collider.radius = sender.radius = config.radius;
-						collider.height = sender.height = config.height;
-						collider.position = sender.position = config.position + localOffset;
-						collider.rotation = sender.rotation = config.rotation;
-						collider.rootTransform = sender.rootTransform = target;
+						if (generatedRoot == null)
+						{
+							generatedRoot = new GameObject("Av3Emulator Contacts") { tag = "EditorOnly" }.transform;
+							generatedRoot.SetParent(descriptor.transform, false);
+						}
+						var generatedObject = new GameObject(matchedBone.ToString());
+						generatedObject.transform.SetParent(generatedRoot, false);
+						if (addCollider)
+						{
+							var collider = generatedObject.AddComponent<VRCPhysBoneCollider>();
+							collider.radius = config.radius;
+							collider.height = config.height;
+							collider.position = config.position + localOffset;
+							collider.rotation = config.rotation;
+							collider.rootTransform = target;
+							collider.shapeType = VRCPhysBoneColliderBase.ShapeType.Capsule;
+							createdColliders.Add(collider);
+						}
 
-						collider.shapeType = VRCPhysBoneColliderBase.ShapeType.Capsule;
-						sender.shapeType = ContactBase.ShapeType.Capsule;
-
-						sender.collisionTags.Add(collisionName);
-						if (HasMirrorBone(matchedBone))
-							sender.collisionTags.Add(collisionName + (IsLeftBone(matchedBone) ? "L" : "R"));
-
-						if (isSenderOnly || !extractionType.HasFlag(DescriptorExtractionType.CollidersOnly)) Object.DestroyImmediate(collider);
-						else createdColliders.Add(collider);
-
-						if (!extractionType.HasFlag(DescriptorExtractionType.SendersOnly)) 
-							Object.DestroyImmediate(sender);
+						if (addSender)
+						{
+							var sender = generatedObject.AddComponent<VRCContactSender>();
+							sender.radius = config.radius;
+							sender.height = config.height;
+							sender.position = config.position + localOffset;
+							sender.rotation = config.rotation;
+							sender.rootTransform = target;
+							sender.shapeType = ContactBase.ShapeType.Capsule;
+							sender.collisionTags.Add(collisionName);
+							if (HasMirrorBone(matchedBone))
+								sender.collisionTags.Add(collisionName + (IsLeftBone(matchedBone) ? "L" : "R"));
+						}
 					}
 				}
 			}

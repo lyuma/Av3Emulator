@@ -102,7 +102,7 @@ and for the many contributors that Av3Emulator is what it is today. <3
 Special Thanks to
 
 * jellejurre for maintaining the package and making tons of amazing changes
-* anatawa12, Dreadrith, bd_, Mysteryem, NotAKidoS for continued changes and support
+* anatawa12, Dreadrith, bd_, Mysteryem, NotAKidoS, Hackebein, SenkyDragon and TohruTheDragon for continued changes and support
 * hai-vr for the original menu implementation, testing and support
 * BlackStartX for GestureManager
 * VRC Shader Dev, VRLabs, Invitation, VRCPrefabs communities and more for all the support.
