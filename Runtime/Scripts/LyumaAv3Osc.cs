@@ -153,11 +153,11 @@ namespace Lyuma.Av3Emulator.Runtime
 				if (forwardToAllAvatarsInScene) {
 					if (emulator != null && emulator.runtimes != null) {
 						foreach (var instRuntime in emulator.runtimes) {
-							instRuntime.HandleOSCMessages(messages);
+							instRuntime.HandleOSCMessages(messages, this);
 						}
 					}
 				} else if (runtime != null) {
-					runtime.HandleOSCMessages(messages);
+					runtime.HandleOSCMessages(messages, this);
 				}
 			}
 			if (runtime != null && receiver != null) {
@@ -199,6 +199,11 @@ namespace Lyuma.Av3Emulator.Runtime
 			Vector3 br = ScreenToWorld(x + w, y + h);
 			return new Rect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
 		}
+		internal bool ReceivesDesktopInput(VRC.SDK3.Avatars.Components.VRCAvatarDescriptor descriptor) {
+			return isActiveAndEnabled && openSocket && !disableOSC && receiver != null &&
+				(forwardToAllAvatarsInScene || avatarDescriptor == descriptor);
+		}
+
 		void OnDrawGizmos() {
 			if (alwaysShowOSCGizmos) {
 				ActuallyDrawGizmos();

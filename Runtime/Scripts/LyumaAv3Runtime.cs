@@ -38,7 +38,7 @@ namespace Lyuma.Av3Emulator.Runtime
 	// [RequireComponent(typeof(Animator))]
 	[DefaultExecutionOrder(-10)]
 	[HelpURL("https://github.com/lyuma/Av3Emulator")]
-	public class LyumaAv3Runtime : MonoBehaviour
+	public partial class LyumaAv3Runtime : MonoBehaviour
 	{
 		static public Dictionary<VRCAvatarDescriptor.AnimLayerType, RuntimeAnimatorController> animLayerToDefaultController = new Dictionary<VRCAvatarDescriptor.AnimLayerType, RuntimeAnimatorController>();
 		public delegate void UpdateSelectionFunc(UnityEngine.Object obj, int mode);
@@ -2756,6 +2756,8 @@ namespace Lyuma.Av3Emulator.Runtime
 		private Vector3 lastMousePosition;
 
 		void Update() {
+			if (ResetAvatar && AvatarSyncSource == this)
+				ResetDesktopMovement();
 			if (!(IsMirrorClone || IsShadowClone) && frameIndex == 1) {
 				playableGraph.Play();
 				if (updateSelectionDelegate != null && AvatarSyncSource == this && emulator != null && emulator.SelectAvatarOnStartup) {
@@ -2774,6 +2776,7 @@ namespace Lyuma.Av3Emulator.Runtime
 			if (emulator != null && (!emulator.enabled || !emulator.gameObject.activeInHierarchy)) {
 				return;
 			}
+#if ENABLE_LEGACY_INPUT_MANAGER
 			if (Input.mousePosition != lastMousePosition && emulator.HaveEyesFollowMouse) {
 				lastMousePosition = Input.mousePosition;
 				EyeTargetX = Mathf.Clamp(-2.0f * (Input.mousePosition.x / (Screen.width + 1) - 0.5f), -1.0f, 1.0f);
@@ -2782,6 +2785,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				if (float.IsNaN(EyeTargetX)) EyeTargetX = 0f;
 				if (float.IsNaN(EyeTargetY)) EyeTargetY = 0f;
 			}
+#endif
 			if (!IsMirrorClone && !IsShadowClone) {
 				NormalUpdate();
 			}
@@ -3027,6 +3031,9 @@ namespace Lyuma.Av3Emulator.Runtime
 					// updateSelectionDelegate(osc.gameObject);
 				}
 			}
+
+			if (AvatarSyncSource == this)
+				UpdateDesktopMovement(Time.deltaTime);
 
 			if (CreateNonLocalClone) {
 				CreateNonLocalClone = false;
@@ -3793,10 +3800,18 @@ namespace Lyuma.Av3Emulator.Runtime
 				}
 			}
 		}
-		public void processOSCInputMessage(string ParamName, object arg0) {
+		public void processOSCInputMessage(string ParamName, object arg0)
+			=> ProcessOSCInputMessage(ParamName, arg0, null);
+
+		private void ProcessOSCInputMessage(string ParamName, object arg0, LyumaAv3Osc source) {
 			float argFloat = getObjectFloat(arg0);
-			int argInt = getObjectInt(arg0);
 			bool argBool = isObjectTrue(arg0);
+			if (UseDesktopMovement) {
+				if (TrySetDesktopOscInput(ParamName, argFloat, argBool, source))
+					return;
+			} else {
+				ResetDesktopMovement();
+			}
 			switch (ParamName) {
 			case "Vertical":
 				Velocity.z = (3.0f + RunSpeed) * argFloat;
@@ -3886,7 +3901,10 @@ namespace Lyuma.Av3Emulator.Runtime
 			}
 		}
 		
-		public void HandleOSCMessages(List<A3ESimpleOSC.OSCMessage> messages) {
+		public void HandleOSCMessages(List<A3ESimpleOSC.OSCMessage> messages)
+			=> HandleOSCMessages(messages, null);
+
+		internal void HandleOSCMessages(List<A3ESimpleOSC.OSCMessage> messages, LyumaAv3Osc source) {
 			var innerProperties = new Dictionary<string, A3EOSCConfiguration.InnerJson>();
 			foreach (var ij in OSCConfigurationFile.OSCJsonConfig.parameters) {
 				if (ij.input.address != null && ij.input.address.Length > 0) {
@@ -3905,7 +3923,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				string ParamName = "";
 				if (msgPath.StartsWith("/input/")) {
 					ParamName = msgPath.Split(new char[]{'/'}, 3)[2];
-					processOSCInputMessage(ParamName, arguments[0]);
+					ProcessOSCInputMessage(ParamName, arguments[0], source);
 				} else {
 					if (OSCConfigurationFile.SendRecvAllParamsNotInJSON) {
 						if (msgPath.StartsWith("/avatar/parameters/")) {
