@@ -709,6 +709,11 @@ namespace Lyuma.Av3Emulator.Runtime
 
 		[Range(-1,1)] public float EyeTargetX = 0.0f;
 		[Range(-1,1)] public float EyeTargetY = 0.0f;
+		private const string OscGazeAddress = "/tracking/eye/LeftRightPitchYaw";
+		private const float OscGazeTimeout = 10f;
+		private Vector2 oscGazeAngles;
+		private float oscGazeExpiresAt = float.NegativeInfinity;
+		private bool oscGazeApplied;
 		//[Header("Built-in inputs / Hand Gestures")]
 		public GestureIndex GestureLeft;
 		[Range(0, 9)] public int GestureLeftIdx;
@@ -1302,6 +1307,9 @@ namespace Lyuma.Av3Emulator.Runtime
 					}
 					if (behaviour.trackingEyes != VRCAnimatorTrackingControl.TrackingType.NoChange)
 					{
+						if (behaviour.trackingEyes == VRCAnimatorTrackingControl.TrackingType.Animation) {
+							runtime.ReleaseOscGaze();
+						}
 						runtime.IKTrackingOutputData.trackingEyesAndEyelids = behaviour.trackingEyes;
 					}
 					if (behaviour.trackingLeftFingers != VRCAnimatorTrackingControl.TrackingType.NoChange)
@@ -2638,10 +2646,73 @@ namespace Lyuma.Av3Emulator.Runtime
 			}
 		}
 
+		private void ReadOscGaze(object[] arguments) {
+			if (arguments == null || arguments.Length != 4 ||
+				!TryReadGazeAngle(arguments[0], out float leftPitch) ||
+				!TryReadGazeAngle(arguments[1], out float leftYaw) ||
+				!TryReadGazeAngle(arguments[2], out float rightPitch) ||
+				!TryReadGazeAngle(arguments[3], out float rightYaw)) {
+				return;
+			}
+
+			// Preview the combined distant gaze direction.
+			Vector3 direction = Quaternion.Euler(leftPitch, leftYaw, 0) * Vector3.forward
+				+ Quaternion.Euler(rightPitch, rightYaw, 0) * Vector3.forward;
+			if (direction.sqrMagnitude < 0.000001f) {
+				return;
+			}
+
+			float horizontal = new Vector2(direction.x, direction.z).magnitude;
+			oscGazeAngles = new Vector2(Mathf.Atan2(direction.x, direction.z), Mathf.Atan2(direction.y, horizontal)) * Mathf.Rad2Deg;
+			oscGazeExpiresAt = Time.realtimeSinceStartup + OscGazeTimeout;
+		}
+
+		private static bool TryReadGazeAngle(object argument, out float angle) {
+			angle = 0;
+			if (!(argument is float value) || float.IsNaN(value) || float.IsInfinity(value)) {
+				return false;
+			}
+			angle = (float)Math.IEEERemainder(value, 360);
+			return true;
+		}
+
+		private Vector2 GetEyeTarget() {
+			var source = AvatarSyncSource != null ? AvatarSyncSource : this;
+			oscGazeApplied = avadesc.enableEyeLook && Time.realtimeSinceStartup < source.oscGazeExpiresAt;
+			if (!oscGazeApplied) {
+				return new Vector2(EyeTargetX, EyeTargetY);
+			}
+
+			Vector2 angles = source.oscGazeAngles;
+			var eyes = avadesc.customEyeLookSettings;
+			var horizontal = angles.x < 0 ? eyes.eyesLookingLeft : eyes.eyesLookingRight;
+			var vertical = angles.y < 0 ? eyes.eyesLookingDown : eyes.eyesLookingUp;
+			return new Vector2(NormalizeGazeAngle(angles.x, eyes, horizontal), NormalizeGazeAngle(angles.y, eyes, vertical));
+		}
+
+		private static float NormalizeGazeAngle(float angle, VRCAvatarDescriptor.CustomEyeLookSettings eyes,
+			VRCAvatarDescriptor.CustomEyeLookSettings.EyeRotations endpoint) {
+			float left = eyes.leftEye ? Quaternion.Angle(eyes.eyesLookingStraight.left, endpoint.left) : 0;
+			float right = eyes.rightEye ? Quaternion.Angle(eyes.eyesLookingStraight.right, endpoint.right) : 0;
+			float range = left > 0 && right > 0 ? (left + right) / 2 : Mathf.Max(left, right);
+			return range > 0.001f ? Mathf.Clamp(angle / range, -1, 1) : 0;
+		}
+
+		private void ReleaseOscGaze() {
+			if (!oscGazeApplied) {
+				return;
+			}
+			oscGazeApplied = false;
+			var eyes = avadesc.customEyeLookSettings;
+			if (eyes.leftEye) eyes.leftEye.localRotation = eyes.eyesLookingStraight.left;
+			if (eyes.rightEye) eyes.rightEye.localRotation = eyes.eyesLookingStraight.right;
+		}
+
 		void PerformEyesAndEyeLidsTracking() {
-			float xysum = Mathf.Sqrt(EyeTargetX * EyeTargetX + EyeTargetY * EyeTargetY);
-			float xabs = Mathf.Abs(EyeTargetX);
-			float yabs = Mathf.Abs(EyeTargetY);
+			Vector2 gaze = GetEyeTarget();
+			float xysum = gaze.magnitude;
+			float xabs = Mathf.Abs(gaze.x);
+			float yabs = Mathf.Abs(gaze.y);
 			bool blink = false;
 			int interval = (int)(10 + 40.0f / (BlinkRate * BlinkRate));
 			if (BlinkRate > 0.00001f && interval > 0 && (frameIndex % interval) < 60 && ((frameIndex % interval) % 30) < 10) {
@@ -2658,15 +2729,15 @@ namespace Lyuma.Av3Emulator.Runtime
 				}
 				if (lookDownBlendShapeIdx != -1) {
 					avadesc.customEyeLookSettings.eyelidsSkinnedMesh.SetBlendShapeWeight(lookDownBlendShapeIdx,
-							-100.0f * Mathf.Clamp(EyeTargetY, -1.0f, 0.0f));
+							-100.0f * Mathf.Clamp(gaze.y, -1.0f, 0.0f));
 				}
 				if (lookUpBlendShapeIdx != -1) {
 					avadesc.customEyeLookSettings.eyelidsSkinnedMesh.SetBlendShapeWeight(lookUpBlendShapeIdx,
-							100.0f * Mathf.Clamp(EyeTargetY, 0.0f, 1.0f));
+							100.0f * Mathf.Clamp(gaze.y, 0.0f, 1.0f));
 				}
 			}
 			if (avadesc.customEyeLookSettings.eyelidType == VRCAvatarDescriptor.EyelidType.Bones) {
-				VRCAvatarDescriptor.CustomEyeLookSettings.EyelidRotations rotations = EyeTargetY < 0 ? avadesc.customEyeLookSettings.eyelidsLookingDown : avadesc.customEyeLookSettings.eyelidsLookingUp;
+				VRCAvatarDescriptor.CustomEyeLookSettings.EyelidRotations rotations = gaze.y < 0 ? avadesc.customEyeLookSettings.eyelidsLookingDown : avadesc.customEyeLookSettings.eyelidsLookingUp;
 				if (avadesc.customEyeLookSettings.upperLeftEyelid != null) {
 					avadesc.customEyeLookSettings.upperLeftEyelid.localRotation = Quaternion.Slerp(
 						Quaternion.Slerp(
@@ -2705,8 +2776,8 @@ namespace Lyuma.Av3Emulator.Runtime
 				}
 
 			}
-			VRCAvatarDescriptor.CustomEyeLookSettings.EyeRotations leftright = EyeTargetX < 0 ? avadesc.customEyeLookSettings.eyesLookingLeft : avadesc.customEyeLookSettings.eyesLookingRight;
-			VRCAvatarDescriptor.CustomEyeLookSettings.EyeRotations updown = EyeTargetY < 0 ? avadesc.customEyeLookSettings.eyesLookingDown : avadesc.customEyeLookSettings.eyesLookingUp;
+			VRCAvatarDescriptor.CustomEyeLookSettings.EyeRotations leftright = gaze.x < 0 ? avadesc.customEyeLookSettings.eyesLookingLeft : avadesc.customEyeLookSettings.eyesLookingRight;
+			VRCAvatarDescriptor.CustomEyeLookSettings.EyeRotations updown = gaze.y < 0 ? avadesc.customEyeLookSettings.eyesLookingDown : avadesc.customEyeLookSettings.eyesLookingUp;
 			if (avadesc.customEyeLookSettings.leftEye != null) {
 				avadesc.customEyeLookSettings.leftEye.localRotation = Quaternion.Slerp(
 						avadesc.customEyeLookSettings.eyesLookingStraight.left,
@@ -3896,6 +3967,10 @@ namespace Lyuma.Av3Emulator.Runtime
 			foreach (var msg in messages) {
 				string msgPath = msg.path;
 				object[] arguments = msg.arguments;
+				if (msgPath == OscGazeAddress && AvatarSyncSource == this && IsLocal && !IsMirrorClone && !IsShadowClone) {
+					ReadOscGaze(arguments);
+					continue;
+				}
 				if (AvatarSyncSource != this || !IsLocal || IsMirrorClone || IsShadowClone) {
 					return;
 				}
