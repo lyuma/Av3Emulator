@@ -2464,12 +2464,15 @@ namespace Lyuma.Av3Emulator.Runtime
 		}
 		
 		private bool isResetting;
+		private AvatarRaycastPlayerBody playerRaycastBody;
 		private bool isResettingHold;
 		private bool isResettingSel;
 		void LateUpdate() {
 			if (VisitOurGithub != LyumaAv3Emulator.GIT_REPO) {
 				VisitOurGithub = LyumaAv3Emulator.GIT_REPO;
 			}
+			if (!playerRaycastBody && !IsMirrorClone && !IsShadowClone)
+				playerRaycastBody = AvatarRaycastPlayerBody.TryCreate(this);
 			if (ViewREADMEManual) {
 				ViewREADMEManual = false;
 				updateSelectionDelegate(LyumaAv3Emulator.READMEAsset, 0);
