@@ -168,6 +168,9 @@ namespace Lyuma.Av3Emulator.Runtime
 		PlayableGraph playableGraph;
 		VRCExpressionsMenu expressionsMenu;
 		VRCExpressionParameters stageParameters;
+		private static VRCExpressionParameters emptyStageParameters;
+		private static VRCExpressionParameters defaultStageParameters;
+		private static VRCExpressionsMenu defaultExpressionsMenu;
 		int sittingIndex, tposeIndex, ikposeIndex;
 		int fxIndex, altFXIndex;
 		int actionIndex, altActionIndex;
@@ -1786,7 +1789,7 @@ namespace Lyuma.Av3Emulator.Runtime
 			if (!IsMirrorClone && !IsShadowClone && AvatarSyncSource == this) {
 				var pipelineManager = avadesc.GetComponent<VRC.Core.PipelineManager>();
 				string avatarid = pipelineManager != null ? pipelineManager.blueprintId : null;
-			   OSCConfigurationFile.EnsureOSCJSONConfig(avadesc.expressionParameters, avatarid, this.gameObject.name);
+			   OSCConfigurationFile.EnsureOSCJSONConfig(stageParameters, avatarid, this.gameObject.name);
 			}
 
 			AvatarHeight = avadesc.ViewPosition.y;
@@ -1930,8 +1933,7 @@ namespace Lyuma.Av3Emulator.Runtime
 					IKTrackingOutputData.HeadRelativeViewPosition = head.InverseTransformPoint(animator.transform.TransformPoint(IKTrackingOutputData.ViewPosition));
 				}
 			}
-			expressionsMenu = avadesc.expressionsMenu;
-			stageParameters = avadesc.expressionParameters;
+			ResolveExpressionAssets();
 			if (origAnimatorController != null) {
 				origAnimatorController = animator.runtimeAnimatorController;
 			}
@@ -2173,6 +2175,66 @@ namespace Lyuma.Av3Emulator.Runtime
 			Debug.Log(this.name + " : " + GetType() + " awoken and ready to Play.", this);
 		}	
 
+		private void ResolveExpressionAssets()
+		{
+			stageParameters = avadesc.expressionParameters;
+			expressionsMenu = avadesc.expressionsMenu;
+			if (stageParameters != null && stageParameters.parameters != null)
+				return;
+
+			expressionsMenu = null;
+			if (avadesc.customExpressions)
+			{
+				if (emptyStageParameters == null)
+				{
+					emptyStageParameters = ScriptableObject.CreateInstance<VRCExpressionParameters>();
+					emptyStageParameters.hideFlags = HideFlags.HideAndDontSave;
+					emptyStageParameters.parameters = Array.Empty<VRCExpressionParameters.Parameter>();
+				}
+				stageParameters = emptyStageParameters;
+				return;
+			}
+
+			if (defaultStageParameters == null)
+			{
+				defaultStageParameters = ScriptableObject.CreateInstance<VRCExpressionParameters>();
+				defaultStageParameters.hideFlags = HideFlags.HideAndDontSave;
+				defaultStageParameters.parameters = new[]
+				{
+					new VRCExpressionParameters.Parameter { name = "VRCEmote", valueType = VRCExpressionParameters.ValueType.Int },
+					new VRCExpressionParameters.Parameter { name = "VRCFaceBlendH", valueType = VRCExpressionParameters.ValueType.Float },
+					new VRCExpressionParameters.Parameter { name = "VRCFaceBlendV", valueType = VRCExpressionParameters.ValueType.Float },
+				};
+				foreach (var parameter in defaultStageParameters.parameters)
+					field_networkSynced?.SetValue(parameter, true);
+			}
+
+			if (defaultExpressionsMenu == null)
+			{
+				defaultExpressionsMenu = ScriptableObject.CreateInstance<VRCExpressionsMenu>();
+				defaultExpressionsMenu.hideFlags = HideFlags.HideAndDontSave;
+				defaultExpressionsMenu.name = "Default Expressions";
+				defaultExpressionsMenu.controls = new List<VRCExpressionsMenu.Control>();
+				string[] names = { "Wave", "Clap", "Point", "Cheer", "Dance", "Backflip", "Sadness", "Die" };
+				for (int i = 0; i < names.Length; i++)
+				{
+					bool isToggle = i == 1 || i == 3 || i == 4 || i == 7;
+					defaultExpressionsMenu.controls.Add(new VRCExpressionsMenu.Control
+					{
+						name = names[i],
+						type = isToggle ? VRCExpressionsMenu.Control.ControlType.Toggle : VRCExpressionsMenu.Control.ControlType.Button,
+						parameter = new VRCExpressionsMenu.Control.Parameter { name = "VRCEmote" },
+						subParameters = Array.Empty<VRCExpressionsMenu.Control.Parameter>(),
+						labels = Array.Empty<VRCExpressionsMenu.Control.Label>(),
+						value = i + 1,
+					});
+				}
+			}
+
+			stageParameters = defaultStageParameters;
+			expressionsMenu = defaultExpressionsMenu;
+		}
+
 		Dictionary<string, float> EarlyRefreshExpressionParameters() {
 			Dictionary<string, float> stageNameToValue = new Dictionary<string, float>();
 			if (IsLocal) {
@@ -2203,92 +2265,70 @@ namespace Lyuma.Av3Emulator.Runtime
 		void LateRefreshExpressionParameters(Dictionary<string, float> stageNameToValue) {
 			HashSet<string> usedparams = new HashSet<string>();
 			int i = 0;
-			if (stageParameters != null)
+			int stageId = 0;
+			foreach (var stageParam in stageParameters.parameters)
 			{
-				int stageId = 0;
-				foreach (var stageParam in stageParameters.parameters)
+				stageId++; // one-indexed
+				bool networkSynced = true;
+				if (field_networkSynced != null)
 				{
-					stageId++; // one-indexed
-					bool networkSynced = true;
-					if (field_networkSynced != null)
-					{
-						networkSynced = (bool) field_networkSynced.GetValue(stageParam);
-					}
-					if (stageParam.name == null || stageParam.name.Length == 0) {
-						continue;
-					}
-					string stageName = stageParam.name + (networkSynced ? stageParam.saved ? " (saved/SYNCED)" : " (SYNCED)" : stageParam.saved ? " (saved/local)" : " (local)"); //"Stage" + stageId;
-					float lastDefault = stageParam.defaultValue;
-					if ((AvatarSyncSource == this || !networkSynced) && stageParam.saved && KeepSavedParametersOnReset && stageNameToValue.ContainsKey(stageName)) {
-						lastDefault = stageNameToValue[stageName];
-					}
-					if (ParameterNames.Contains(stageParam.name)) {
-						Debug.LogWarning("Duplicate Expression Parameter Found: " + stageName + ", using the first one in the Expression Parameters.");
-						continue;
-					}
-					ParameterNames.Add(stageParam.name);
-					if ((int)stageParam.valueType == 0)
-					{
-						IntParam param = new IntParam();
-						param.stageName = stageName;
-						param.synced = networkSynced;
-						param.name = stageParam.name;
-						param.value = (int)lastDefault;
-						param.lastValue = null;
-						IntToIndex[param.name] = Ints.Count;
-						ReadSyncSettings(stageParam, out param.bitWidth, out param.signed, out param.lerpDuration);
-						param.lerpTarget = param.lerpCurrent = param.value;
-						Ints.Add(param);
-					}
-					else if ((int)stageParam.valueType == 1)
-					{
-						FloatParam param = new FloatParam();
-						param.stageName = stageName;
-						param.synced = networkSynced;
-						param.name = stageParam.name;
-						param.value = lastDefault;
-						param.exportedValue = lastDefault;
-						param.lastValue = null;
-						FloatToIndex[param.name] = Floats.Count;
-						ReadSyncSettings(stageParam, out param.bitWidth, out param.signed, out param.lerpDuration);
-						param.lerpTarget = param.lerpCurrent = lastDefault;
-						Floats.Add(param);
-					}
-					else if ((int)stageParam.valueType == 2)
-					{
-						BoolParam param = new BoolParam();
-						param.stageName = stageName;
-						param.synced = networkSynced;
-						param.name = stageParam.name;
-						param.value = lastDefault != 0.0;
-						param.lastValue = null;
-						param.hasBool = new bool[playables.Count];
-						param.hasTrigger = new bool[playables.Count];
-						BoolToIndex[param.name] = Bools.Count;
-						Bools.Add(param);
-					}
-					usedparams.Add(stageParam.name);
-					i++;
+					networkSynced = (bool) field_networkSynced.GetValue(stageParam);
 				}
-			} else {
-				IntParam param = new IntParam();
-				param.stageName = "VRCEmote";
-				param.synced = true;
-				param.name = "VRCEmote";
-				Ints.Add(param);
-				usedparams.Add("VRCEmote");
-				FloatParam fparam = new FloatParam();
-				fparam.stageName = "VRCFaceBlendH";
-				fparam.synced = true;
-				fparam.name = "VRCFaceBlendH";
-				Floats.Add(fparam);
-				usedparams.Add("VRCFaceBlendH");
-				fparam = new FloatParam();
-				fparam.stageName = "VRCFaceBlendV";
-				fparam.synced = true;
-				fparam.name = "VRCFaceBlendV";
-				Floats.Add(fparam);
-				usedparams.Add("VRCFaceBlendV");
+				if (stageParam.name == null || stageParam.name.Length == 0) {
+					continue;
+				}
+				string stageName = stageParam.name + (networkSynced ? stageParam.saved ? " (saved/SYNCED)" : " (SYNCED)" : stageParam.saved ? " (saved/local)" : " (local)"); //"Stage" + stageId;
+				float lastDefault = stageParam.defaultValue;
+				if ((AvatarSyncSource == this || !networkSynced) && stageParam.saved && KeepSavedParametersOnReset && stageNameToValue.ContainsKey(stageName)) {
+					lastDefault = stageNameToValue[stageName];
+				}
+				if (ParameterNames.Contains(stageParam.name)) {
+					Debug.LogWarning("Duplicate Expression Parameter Found: " + stageName + ", using the first one in the Expression Parameters.");
+					continue;
+				}
+				ParameterNames.Add(stageParam.name);
+				if ((int)stageParam.valueType == 0)
+				{
+					IntParam param = new IntParam();
+					param.stageName = stageName;
+					param.synced = networkSynced;
+					param.name = stageParam.name;
+					param.value = (int)lastDefault;
+					param.lastValue = null;
+					IntToIndex[param.name] = Ints.Count;
+					ReadSyncSettings(stageParam, out param.bitWidth, out param.signed, out param.lerpDuration);
+					param.lerpTarget = param.lerpCurrent = param.value;
+					Ints.Add(param);
+				}
+				else if ((int)stageParam.valueType == 1)
+				{
+					FloatParam param = new FloatParam();
+					param.stageName = stageName;
+					param.synced = networkSynced;
+					param.name = stageParam.name;
+					param.value = lastDefault;
+					param.exportedValue = lastDefault;
+					param.lastValue = null;
+					FloatToIndex[param.name] = Floats.Count;
+					ReadSyncSettings(stageParam, out param.bitWidth, out param.signed, out param.lerpDuration);
+					param.lerpTarget = param.lerpCurrent = lastDefault;
+					Floats.Add(param);
+				}
+				else if ((int)stageParam.valueType == 2)
+				{
+					BoolParam param = new BoolParam();
+					param.stageName = stageName;
+					param.synced = networkSynced;
+					param.name = stageParam.name;
+					param.value = lastDefault != 0.0;
+					param.lastValue = null;
+					param.hasBool = new bool[playables.Count];
+					param.hasTrigger = new bool[playables.Count];
+					BoolToIndex[param.name] = Bools.Count;
+					Bools.Add(param);
+				}
+				usedparams.Add(stageParam.name);
+				i++;
 			}
 
 			//playableParamterIds
@@ -2390,7 +2430,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				}
 				mainMenu.IsMenuOpen = (i == 1);
 				mainMenu.Runtime = this;
-				mainMenu.RootMenu = avadesc.expressionsMenu;
+				mainMenu.RootMenu = expressionsMenu;
 
 				if (avadesc.gameObject != gameObject)
 				{
@@ -2798,7 +2838,7 @@ namespace Lyuma.Av3Emulator.Runtime
 						(!OSCConfigurationFile.UseRealPipelineIdJSONFile && !OSCConfigurationFile.OSCAvatarID.StartsWith(A3EOSCConfiguration.AVTR_EMULATOR_PREFIX))) {
 					var pipelineManager = avadesc.GetComponent<VRC.Core.PipelineManager>();
 					string avatarid = pipelineManager != null ? pipelineManager.blueprintId : null;
-					OSCConfigurationFile.EnsureOSCJSONConfig(avadesc.expressionParameters, avatarid, this.gameObject.name);
+					OSCConfigurationFile.EnsureOSCJSONConfig(stageParameters, avatarid, this.gameObject.name);
 				}
 				if (OSCConfigurationFile.SaveOSCConfig) {
 					OSCConfigurationFile.SaveOSCConfig = false;
@@ -2810,7 +2850,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				}
 				if (OSCConfigurationFile.GenerateOSCConfig) {
 					OSCConfigurationFile.GenerateOSCConfig = false;
-					OSCConfigurationFile.OSCJsonConfig = A3EOSCConfiguration.GenerateOuterJSON(avadesc.expressionParameters, OSCConfigurationFile.OSCAvatarID, this.gameObject.name);
+					OSCConfigurationFile.OSCJsonConfig = A3EOSCConfiguration.GenerateOuterJSON(stageParameters, OSCConfigurationFile.OSCAvatarID, this.gameObject.name);
 				}
 			}
 			if (isResettingSel) {

@@ -356,6 +356,7 @@ namespace Lyuma.Av3Emulator.Editor.GestureManagerBridge
 				cachedMenu = (RadialMenu)typeof(ModuleVrc3).GetMethod("GetOrCreateRadial",
 					BindingFlags.NonPublic|BindingFlags.Instance).Invoke(
 					av3Module, new object[]{editorKey, false});
+				cachedMenu.Set(TargetMenu.RootMenu);
 			}
 			return cachedMenu;
 		}
