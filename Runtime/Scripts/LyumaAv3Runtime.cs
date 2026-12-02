@@ -1737,6 +1737,19 @@ namespace Lyuma.Av3Emulator.Runtime
 				Debug.Log("Spawned a hidden source clone " + OriginalSourceClone, OriginalSourceClone);
 				OriginalSourceClone.OriginalSourceClone = OriginalSourceClone;
 			}
+			var dynamicsEmulator = emulator ? emulator : AvatarSyncSource?.emulator;
+			if (!IsLocal && dynamicsEmulator &&
+				(dynamicsEmulator.EnablePlayerContactPermissions ||
+				 (!IsMirrorClone && !IsShadowClone && !dynamicsEmulator.DisableAvatarDynamicsIntegration)))
+			{
+				// Local Only also applies to the SDK's shader writes.
+				foreach (var receiver in avadesc.GetComponentsInChildren<ContactReceiver>(true))
+				{
+					if (receiver.localOnly)
+						DestroyImmediate(receiver);
+				}
+			}
+
 			foreach (var smr in avadesc.gameObject.GetComponentsInChildren<SkinnedMeshRenderer>(true)) {
 				smr.updateWhenOffscreen = (AvatarSyncSource == this || IsMirrorClone || IsShadowClone);
 			}
@@ -1810,24 +1823,10 @@ namespace Lyuma.Av3Emulator.Runtime
 				contactPlayerId = globalContactPlayerId++;
 			}
 
-			if (this.emulator != null && this.emulator.EnablePlayerContactPermissions)
+			if (IsLocal && dynamicsEmulator && dynamicsEmulator.EnablePlayerContactPermissions)
 			{
-				ContactBase[] contacts = avadesc.gameObject.GetComponentsInChildren<ContactBase>(true).ToArray();
-				if (!IsLocal)
-				{
-					foreach (ContactBase contact in contacts)
-					{
-						if (contact is ContactReceiver receiver)
-						{
-							if (receiver.localOnly) UnityEngine.Object.DestroyImmediate(contact);
-						}
-					}
-				}
-				else
-				{
-					foreach (ContactBase contact in contacts) contact.playerId = contactPlayerId;
-				}
-
+				foreach (var contact in avadesc.GetComponentsInChildren<ContactBase>(true))
+					contact.playerId = contactPlayerId;
 			}
 		}
 
