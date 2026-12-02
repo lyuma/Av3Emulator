@@ -865,6 +865,28 @@ namespace Lyuma.Av3Emulator.Runtime
 		static private bool creatingAnimatorPreviewCopy;
 		private HashSet<Animator> attachedAnimators;
 		private HashSet<string> duplicateParameterAdds = new HashSet<string>();
+
+#if SDK_3106_OR_NEWER
+		private VRCPhysBone[] physBoneRegistrationCandidates = Array.Empty<VRCPhysBone>();
+
+		private void RestorePhysBoneRestBeforeRegistration()
+		{
+			var dynamicsEmulator = emulator ? emulator : AvatarSyncSource?.emulator;
+			var manager = PhysBoneManager.Inst;
+			if (!dynamicsEmulator || dynamicsEmulator.DisableAvatarDynamicsIntegration || !manager || !avadesc)
+				return;
+
+			// The editor SDK recaptures rest transforms on registration.
+			foreach (var bone in physBoneRegistrationCandidates)
+			{
+				if (bone && bone.isActiveAndEnabled && !bone.resetWhenDisabled &&
+					bone.bones.Count > 0 && manager.FindChainIndex(bone.chainId) < 0 &&
+					bone.transform.IsChildOf(avadesc.transform) && !bone.bones.Exists(cached => !cached.transform))
+					bone.ResetTransformsToRestPosition();
+			}
+		}
+#endif
+
 		private (ParentConstraint, Vector3[])[] ParentConstraints;
 		private Cloth[] ClothComponents;
 		private Component[] headChops; 
@@ -1920,6 +1942,10 @@ namespace Lyuma.Av3Emulator.Runtime
 			animator.runtimeAnimatorController = null;
 
 			avadesc = animator.gameObject.GetComponent<VRCAvatarDescriptor>();
+#if SDK_3106_OR_NEWER
+			if (!IsMirrorClone && !IsShadowClone)
+				physBoneRegistrationCandidates = avadesc.GetComponentsInChildren<VRCPhysBone>(true);
+#endif
 			IKTrackingOutputData.ViewPosition = avadesc.ViewPosition;
 			IKTrackingOutputData.AvatarScaleFactorGuess = IKTrackingOutputData.ViewPosition.magnitude / BASE_HEIGHT; // mostly guessing...
 			IKTrackingOutputData.HeadRelativeViewPosition = IKTrackingOutputData.ViewPosition;
@@ -2489,6 +2515,9 @@ namespace Lyuma.Av3Emulator.Runtime
 			if (ResetAndHold || (emulator != null && (!emulator.enabled || !emulator.gameObject.activeInHierarchy))) {
 				return;
 			}
+#if SDK_3106_OR_NEWER
+			RestorePhysBoneRestBeforeRegistration();
+#endif
 			if (IsMirrorClone || IsShadowClone) {
 				// Experimental. Attempt to reproduce the 1-frame desync in some cases between normal and mirror copy.
 				NormalUpdate();

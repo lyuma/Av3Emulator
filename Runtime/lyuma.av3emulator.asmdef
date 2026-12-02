@@ -14,6 +14,12 @@
   "defineConstraints": [
     "UNITY_EDITOR"
   ],
-  "versionDefines": [],
+  "versionDefines": [
+    {
+      "name": "com.vrchat.base",
+      "expression": "[3.10.6,4.0.0)",
+      "define": "SDK_3106_OR_NEWER"
+    }
+  ],
   "noEngineReferences": false
 }
